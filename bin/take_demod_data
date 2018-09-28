@@ -1,0 +1,82 @@
+#!/usr/bin/env python
+
+import numpy as np
+import roach2_data as r2
+import pylab as pl
+from numpy import pi
+import scipy.signal
+import subprocess
+import sys
+import time
+import argparse
+import pickle
+import IPython
+
+def check(args):
+    for l in xrange(0,args.nseg):
+        print 'segment', l
+        rd = take_data(args.npack, args.fr)
+        ang = rd.demod()
+        has_pulse = False
+        for k in [0,1,2,3]:
+            dev = np.abs(ang[:,k] - np.median(ang[:,k]))
+            if len(np.where(dev > 0.5)[0]) > 0:
+                print 'Pulse %s_%s.%d.%d.dm' % (utime, args.file, l, k)
+                has_pulse = True
+        if not has_pulse:
+            np.savetxt('%s_%s.%d.0.dm' % (utime, args.file, l), ang[:,0])
+            np.savetxt('%s_%s.%d.1.dm' % (utime, args.file, l), ang[:,1])
+            np.savetxt('%s_%s.%d.2.dm' % (utime, args.file, l), ang[:,2])
+            np.savetxt('%s_%s.%d.3.dm' % (utime, args.file, l), ang[:,3])
+    return False
+
+
+def take_data(npack, fr):
+    p = subprocess.Popen(["ruc", "8016", "%d" % npack, "--stdout"], stdout=subprocess.PIPE)
+    data = p.stdout.read()
+    rd = r2.R2Data(content=data, fs=32e6, fr=fr, log=False)
+    return rd
+    
+
+if __name__ == '__main__':
+
+    utime = int(time.time())
+
+    parser = argparse.ArgumentParser(description='Take data from ROACH2, demodulate it, and write the demodulated data to a file, but do not write the raw data to a file')
+    parser.add_argument('npack',
+                        type=int,
+                        help='Number of packets to acquire for each segment')
+    parser.add_argument('nseg',
+                        type=int,
+                        help='Number of segments to acquire')
+    parser.add_argument('file',
+                        help='Filename suffix')
+    parser.add_argument('fr',
+                        type=float,
+                        help='Flux ramp frequency')
+    parser.add_argument('-i',
+                        dest='interactive',
+                        action='store_true',
+                        help='Enter interactive mode at end of script')
+    args = parser.parse_args()
+    
+    if args.interactive:
+        pl.ion()
+    
+    n_fr = args.npack * 250 / (32e6 / args.fr) - 2
+    out = np.zeros((n_fr, args.nseg))
+    
+    check(args)
+        
+        
+    '''
+    np.savetxt('%s_%s.dm' % (utime, args.file), out)
+    print '%s_%s.dm' % (utime, args.file)
+    pl.plot(out)
+    '''
+        
+    if args.interactive:
+        IPython.embed()
+    else:
+        pl.show()
+        

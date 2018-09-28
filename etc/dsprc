@@ -1,0 +1,19 @@
+# config info for the ROACH2 dsp processors
+
+dsp1.katcp.ip=192.168.0.137
+dsp1.katcp.port=7147
+dsp1.udp.dest.ip=192.168.4.1
+dsp1.udp.dest.port=60000
+dsp1.udp.source.ip=192.168.4.13
+dsp1.udp.source.port=60000
+dsp1.phasematrix=phasematrix1
+dsp1.calib=/data/umux/calib/calib.2016-11-23.npz
+
+dsp2.katcp.ip=192.168.0.136
+dsp2.katcp.port=7147
+dsp2.udp.dest.ip=192.168.3.1
+dsp2.udp.dest.port=60000
+dsp2.udp.source.ip=192.168.3.13
+dsp2.udp.source.port=60000
+dsp2.phasematrix=phasematrix1
+dsp2.calib=/data/umux/calib/calib.2016-12-13.npz

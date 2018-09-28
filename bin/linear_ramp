@@ -1,0 +1,123 @@
+#!/usr/bin/env python
+
+import numpy as np
+import roach2_data as r2
+import pylab as pl
+from numpy import pi
+import scipy.signal
+import argparse
+import time
+import sys
+import IPython
+from corr import katcp_wrapper
+import roach2NIST
+
+cols = ['#e41a1c', '#377eb8', '#4daf4a', '#984ea3', '#ff7f00', '#ffff33', '#a65628', '#f781bf']
+
+fpga = katcp_wrapper.FpgaClient('192.168.0.136', 7147)
+box = roach2NIST.Roach2NIST(fpga)
+
+if __name__ == '__main__':
+    
+    utime = int(time.time())
+
+    parser = argparse.ArgumentParser(description='Linear ramp on TES bias, to analyze linearity')
+    parser.add_argument('--load',
+                        help='Enter interactive mode at end of script')
+    parser.add_argument('--sweep-period',
+                        action='store_true',
+                        help='Sweep across integration period values')
+    parser.add_argument('--sweep-freq',
+                        action='store_true',
+                        help='Sweep across demod mix frequencies')
+    parser.add_argument('--sweep-start',
+                        action='store_true',
+                        help='Sweep across integration period starts')
+    parser.add_argument('-s', '--save',
+                        dest='save',
+                        action='store_true',
+                        help='Save results')
+    parser.add_argument('-i',
+                        dest='interactive',
+                        action='store_true',
+                        help='Enter interactive mode at end of script')
+    args = parser.parse_args()
+    
+    if args.interactive:
+        pl.ion()
+    
+    if not (args.sweep_period or args.sweep_freq or args.sweep_start):
+        if args.load == None:
+            (v, ang) = r2.ramp_tes_bias(0.4, 0.60, 0.002, 0.100, 50e3, use_bb=True)
+            
+            # write iv data to file
+            if args.save:
+                np.savetxt('%s_nonlin.iv_v' % utime, v)
+                np.savetxt('%s_nonlin.iv_phi0' % utime, ang)
+                print '%s_tmp' % utime
+        else:
+            v = np.loadtxt('%s.iv_v' % args.load)
+            ang = np.loadtxt('%s.iv_phi0' % args.load)
+            
+        # adjust curves to hit origin using 5 - 6 volt range
+        pl.clf()
+        pl.subplot(2,1,1)
+        pl.plot(v, ang[:,0], '.', label='R1', color=cols[0])
+        pl.plot(v, ang[:,1], '.', label='R2', color=cols[1])
+        pl.plot(v, ang[:,2], '.', label='R3', color=cols[2])
+        pl.plot(v, ang[:,3], '.', label='R7', color=cols[3])
+        
+        pl.subplot(2,1,2)
+        for k in xrange(4):
+            p = np.polyfit(v, ang[:,k], 1)
+            pl.plot(v, np.polyval(p, v) - ang[:,k], '.', color=cols[k])
+
+    elif args.sweep_period:
+        blanking_stops = np.arange(53*32,55*32)
+        nonlin = np.zeros((len(blanking_stops),4))
+        for k in xrange(len(blanking_stops)):
+            fpga.write_int('acc_blanking_stop', blanking_stops[k])
+            time.sleep(0.01)
+            (v, ang) = r2.ramp_tes_bias(0.4, 0.6, 0.01, 0.010, 50e3, use_bb=True)
+            for ch in xrange(4):
+                p = np.polyfit(v, ang[:,ch], 1)
+                delta = np.polyval(p, v) - ang[:,ch]
+                nonlin[k,ch] = (np.max(delta) - np.min(delta))/2.0
+        pl.plot(blanking_stops, nonlin[:,0], 'o-', label='R1', color=cols[0])
+        pl.plot(blanking_stops, nonlin[:,1], 'o-', label='R2', color=cols[1])
+        pl.plot(blanking_stops, nonlin[:,2], 'o-', label='R3', color=cols[2])
+        pl.plot(blanking_stops, nonlin[:,3], 'o-', label='R7', color=cols[3])
+        pl.xlabel('Blanking Stop')
+        pl.ylabel('Nonlinearity')
+        if args.save:
+            np.savetxt('%s.nonlin_parm' % utime, blanking_stops)
+            np.savetxt('%s.nonlin_nonlin' % utime, nonlin)
+            print '%s' % utime
+    elif args.sweep_freq:
+        freqs = np.arange(153.2e3,154.5e3,0.1e3)
+        nonlin = np.zeros((len(freqs),4))
+        for k in xrange(len(freqs)):
+            time.sleep(0.01)
+            (v, ang) = r2.ramp_tes_bias(0.4, 0.6, 0.004, 0.02, 50e3, use_bb=True)
+            for ch in xrange(4):
+                box.progFRMix(freqs[k])
+                p = np.polyfit(v, ang[:,ch], 1)
+                delta = np.polyval(p, v) - ang[:,ch]
+                nonlin[k,ch] = (np.max(delta) - np.min(delta))/2.0
+            # write data to file
+        pl.plot(freqs, nonlin[:,0], 'o-', label='R1', color=cols[0])
+        pl.plot(freqs, nonlin[:,1], 'o-', label='R2', color=cols[1])
+        pl.plot(freqs, nonlin[:,2], 'o-', label='R3', color=cols[2])
+        pl.plot(freqs, nonlin[:,3], 'o-', label='R7', color=cols[3])
+        pl.xlabel('Blanking Stop')
+        pl.ylabel('Nonlinearity')
+        if args.save:
+            np.savetxt('%s.nonlin_parm' % utime, freqs)
+            np.savetxt('%s.nonlin_nonlin' % utime, nonlin)
+            print '%s' % utime
+    # elif args.sweep-period:
+    
+    if args.interactive:
+        IPython.embed()
+    else:
+        pl.show()

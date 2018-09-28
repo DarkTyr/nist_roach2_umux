@@ -1,0 +1,226 @@
+#!/usr/bin/env python
+
+import numpy as np
+import roach2_data as r2
+import pylab as pl
+from numpy import pi
+import scipy.signal
+import subprocess
+import sys
+import argparse
+import IPython
+
+from corr import katcp_wrapper
+fpga = katcp_wrapper.FpgaClient('192.168.0.136', 7147)
+
+def find_peaks(a, last=None):
+    if last == None:
+        last = len(a)
+    d = 0
+    ld = a[1] - a[0]
+    ind = []
+    for k in xrange(1,last):
+        d = a[k+1] - a[k]
+        if ld > 0 and d < 0:
+            ind.append(k)
+        ld = d
+    return ind
+
+def a2str(a):
+    s = '['
+    for x in a:
+        if s != '[':
+            s = s + ', '
+        s = s + str(x)
+    return s + ']'
+
+def take_data(npack, name, fr):
+    # take data, getting the filename
+    p = subprocess.Popen(["ruc", "8016", "%d" % npack, "--file", name], stdout=subprocess.PIPE)
+    name = p.stdout.readline().strip()
+    
+    print name
+    p.wait()
+
+    rd = r2.R2Data(name, fs=256e6/32, fr=fr)
+    return rd
+    
+
+if __name__ == '__main__':
+
+    parser = argparse.ArgumentParser(description='Automatic "tuning" for uMux readout.  Fits ramp response to resonance circle, writes out a tuning file, displays helpful plots. Can either acquire new data, or use existing data file.')
+    parser.add_argument('npack',
+                        type=int,
+                        help='Number of packets to acquire')
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument('--file',
+                        metavar='SUFFIX',
+                        help='''Acquire new data, using this suffix''')
+    group.add_argument('--load',
+                        metavar='FILENAME',
+                        help='''Instead of acquiring data, load data from this file''')
+    parser.add_argument('--fr',
+                        metavar='FREQUENCY',
+                        type=float,
+                        default=1e3,
+                        help='Flux-ramp frequency')
+    parser.add_argument('-n', '--notune',
+                        action='store_true',
+                        help='Don\'t write the tune file')
+    parser.add_argument('-s', '--set',
+                        action='store_true',
+                        help='Set firmware parameters')
+    parser.add_argument('-w', '--writeall',
+                        action='store_true',
+                        help='Write all data files')
+    parser.add_argument('--filter',
+                        type=float,
+                        metavar='FCUT',
+                        help='Filters the data before co-adding')
+    parser.add_argument('-i',
+                        dest='interactive',
+                        action='store_true',
+                        help='Enter interactive mode at end of script')
+    args = parser.parse_args()
+
+    
+    if args.interactive:
+        pl.ion()
+    
+    if args.file != None:
+        rd = take_data(args.npack, args.file, args.fr)
+    else:
+        rd = r2.R2Data(args.load, fs=256e6/32, fr=args.fr)
+                   
+    (r,s,ss) = rd.coadd_by_ramp(args.filter)
+    ramp_start = (np.array(np.nonzero( (rd.sync[1:] - rd.sync[:-1]) == -1 ))[0][0] / 4 + 30)
+    r = np.roll(r, r.shape[0] - ramp_start, axis=0)
+    sr = np.roll(ss, ss.shape[0] - ramp_start, axis=0)
+
+    cols = ['#e41a1c', '#377eb8', '#4daf4a', '#984ea3', '#ff7f00', '#ffff33', '#a65628', '#f781bf']
+    pl.subplot(3,2,1)
+    for k in xrange(r.shape[1]):
+        #pl.plot(np.real(r[:,k]), color=cols[k])
+        pl.plot(r2.unwrap_phase(np.arctan2(np.imag(r[:,k]), np.real(r[:,k]))), color=cols[k])
+    pl.title('Co-Added Flux Ramp Response')
+    pl.xlabel('Sample Number')
+    pl.ylabel('Re{$S_{21}$} (arb. units)')
+
+    #cols = ['b', 'g', 'r', 'c']
+    r_rot = np.zeros_like(r)
+    x0 = np.zeros(rd.n_chan)
+    y0 = np.zeros(rd.n_chan)
+    rr = np.zeros(rd.n_chan)
+    for k in xrange(rd.n_chan):
+        # rotate and center, using last 80 % of co-added response
+        r_start = r.shape[0]*0.20
+        (x0[k], y0[k], rr[k], xvals, yvals) = r2.fit_circle(np.real(r[r_start:,k]), np.imag(r[r_start:,k]))
+        r_rot[:,k] = r[:,k] * (-x0[k] + 1j*y0[k]) + x0[k]**2 + y0[k]**2
+        
+        # plotting
+        pl.subplot(3,2,3)
+        pl.plot(np.real(r[r_start:,k]), np.imag(r[r_start:,k]), color=cols[k])
+        pl.plot(xvals, yvals, linestyle='--', color=cols[k])
+        pl.axis('equal')
+        pl.axis('equal')
+        pl.title('Raw Resonance Arcs & Best-Fit Circle')
+        pl.xlabel('Re{$S_{21}$} (arb. units)')
+        pl.ylabel('Im{$S_{21}$} (arb. units)')
+        pl.subplot(3,2,4)
+        pl.plot(np.real(r_rot[r_start:,k]), np.imag(r_rot[r_start:,k]), linestyle='-', color=cols[k])
+        pl.axis('equal')
+        pl.title('Rotated and Centered Arcs')
+        pl.xlabel('Re{$S_{21}$} (arb. units)')
+        pl.ylabel('Im{$S_{21}$} (arb. units)')
+    
+    ang = np.arctan2(np.imag(r_rot), np.real(r_rot))
+    pl.subplot(3,2,2)
+    for k in xrange(r.shape[1]):
+        pl.plot(ang[:,k], color=cols[k], label='%d'%k)
+    pl.plot(ss, color='k')
+    pl.title('Resonance Arc Angle')
+    pl.xlabel('Sample Number')
+    pl.ylabel('Angle (radians)')
+    pl.legend()
+    
+    n_phi0 = 2
+    per = np.zeros(4)
+    pl.subplot(3,2,5)
+    '''
+    for k in xrange(4):
+        sig =(ang[-351*n_phi0:,k])
+        sig = sig - np.mean(sig)
+        (Pxx, f) = r2.mfft(sig, rd.fs)
+        pl.loglog(f, abs(Pxx), linestyle='-', color=cols[k])
+        ssig = np.zeros(100*r.shape[0])
+        ssig[:sig.shape[0]] = sig*scipy.signal.hann(sig.shape[0])
+        (Pxx, f) = r2.mfft(ssig, rd.fs)
+        pl.loglog(f, abs(Pxx), '-', color=cols[k])
+        per[k] = rd.fs / f[np.argmax(np.abs(Pxx[f > args.fr])) + f[f <= args.fr].shape]
+    '''
+
+    pl.title('Resonance Arc Angle Power Spectrum')
+    pl.xlabel('Frequency (Hz)')
+    pl.ylabel('Spectral Density (arb. Units)')
+
+    # chop into segments, find best period
+    pl.subplot(3,2,6)
+    for s in xrange(3):
+        for k in xrange(4):
+            p = int(per[k])
+            if s == 0:
+                pl.plot(np.real(ang[-p:,k]), color=cols[k])
+            else:
+                pl.plot(np.real(ang[-(s+1)*p:-s*p,k]), color=cols[k])
+
+    pl.title('Angle Co-Added by Period')
+    pl.xlabel('Sample Number')
+    pl.ylabel('Angle (radians)')
+    
+    if not args.notune:
+        with open("%s.tune" % rd.fname, "w") as f:
+            f.write('tune.fr=%e\n' % args.fr)
+            f.write('tune.amp=%e\n' % 0.49)
+            f.write('tune.period=%s\n' % a2str((np.array([333.0, 333.0, 333.0, 333.0]) / (args.fr / 32e3))))
+            f.write('tune.x0=%s\n' % a2str(x0))
+            f.write('tune.y0=%s\n' % a2str(y0))
+            f.write('tune.r=%s\n' % a2str(rr))
+            f.write('tune.nphi0=%e\n' % n_phi0)
+    if args.writeall:
+        np.savetxt("%s.coadd" % rd.fname, r, fmt='%.18e %+.18e %.18e %+.18e %.18e %+.18e %.18e %+.18e')
+        np.savetxt("%s.coadd-rot" % rd.fname, r_rot, fmt='%.18e %+.18e %.18e %+.18e %.18e %+.18e %.18e %+.18e')
+        np.savetxt("%s.ang" % rd.fname, ang)
+    
+    if args.set:
+        x0_fw = (-x0 / 2**12).astype(np.uint32)
+        y0_fw = (-y0 / 2**12).astype(np.uint16)
+        x0y0_packed = (x0_fw << 16) | y0_fw
+        fpga.write_int('center_tone0_x_y', x0y0_packed[0])
+        fpga.write_int('center_tone1_x_y', x0y0_packed[1])
+        fpga.write_int('center_tone2_x_y', x0y0_packed[2])
+        fpga.write_int('center_tone3_x_y', x0y0_packed[3])
+
+        x_rot = (-x0 / np.sqrt(x0**2 + y0**2) * 2**15).astype(np.uint32)
+        y_rot = (y0 / np.sqrt(x0**2 + y0**2) * 2**15).astype(np.uint16)
+        xy_rot_packed = (x_rot << 16) | y_rot
+        fpga.write_int('center_tone0_rotate', xy_rot_packed[0])
+        fpga.write_int('center_tone1_rotate', xy_rot_packed[1])
+        fpga.write_int('center_tone2_rotate', xy_rot_packed[2])
+        fpga.write_int('center_tone3_rotate', xy_rot_packed[3])
+        
+        '''
+        xy0 = fpga.read_uint('center_tone0_x_y')
+        xy1 = fpga.read_uint('center_tone1_x_y')
+        xy2 = fpga.read_uint('center_tone2_x_y')
+        xy3 = fpga.read_uint('center_tone3_x_y')
+        print hex(x0_fw.astype(np.uint16)[0]), hex(y0_fw.astype(np.uint16)[0]), hex(x0_fw.astype(np.uint16)[1]), hex(y0_fw.astype(np.uint16)[1]), hex(x0_fw.astype(np.uint16)[2]), hex(y0_fw.astype(np.uint16)[2]), hex(x0_fw.astype(np.uint16)[3]), hex(y0_fw.astype(np.uint16)[3])
+        print hex(xy0), hex(xy1), hex(xy2), hex(xy3)
+        print hex(x0y0_packed.astype(np.uint32)[0]), hex(x0y0_packed.astype(np.uint32)[1]), hex(x0y0_packed.astype(np.uint32)[2]), hex(x0y0_packed.astype(np.uint32)[3])
+        '''
+        
+    if args.interactive:
+        IPython.embed()
+    else:
+        pl.show()
+        
+

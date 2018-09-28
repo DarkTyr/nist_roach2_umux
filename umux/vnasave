@@ -1,0 +1,22 @@
+import pickle
+import alyE5071B
+import pylab as pl
+import numpy as np
+
+na = alyE5071B.alyE5071B(pad=16)
+data = na.getTrace()
+f = na.getFrequencyArray()
+freqstart = na.getStartFrequency()
+freqspan = na.getSpan()
+stim_power = na.getPower()
+
+trace = {'data': data, 'f': f, 'freqstart': freqstart, 'freqspan': freqspan, 'stim_power': stim_power}
+
+with open('vna_trace_after.pkl', 'wb') as handle:
+    pickle.dump(trace, handle)
+
+
+
+pl.ion()
+pl.plot(f, data[:,0]**2 + data[:,1]**2)
+pl.semilogx(f, data[:,0]**2 + data[:,1]**2)

@@ -1,0 +1,129 @@
+#!/usr/bin/env python
+
+import numpy as np
+import roach2_data as r2
+import pylab as pl
+from numpy import pi
+import scipy.signal
+import sys
+import argparse
+import pickle
+import IPython
+import dsp_interface
+
+def take_data(npack, name, fr, twos):
+    name = dsp_interface.take_data('dsp1', npack, fr, fsuffix=name, twos=twos)
+    rd = r2.R2Data(name, fs=128e6, fr=fr, twos=twos)
+    return rd
+    
+
+if __name__ == '__main__':
+
+    parser = argparse.ArgumentParser(description='Take data from ROACH2, demodulate it, and write the demodulated data to a file. Can also display various plots.')
+    parser.add_argument('npack',
+                        type=int,
+                        help='Number of packets to acquire')
+    parser.add_argument('suffix',
+                        help='Data filename suffix')
+    parser.add_argument('fr',
+                        type=float,
+                        help='Flux ramp frequency')
+    parser.add_argument('--raw',
+                        action='store_true',
+                        help='''Plot raw channelized data''')
+    parser.add_argument('--ql',
+                        action='store_true',
+                        help='''Plot "Quick Look" at data, which is the flux-ramp demodulated data
+                        power spectrum.''')
+    parser.add_argument('--coadd',
+                        action='store_true',
+                        help='''Instead of plotting "Quick Look", plot result of
+                        co-adding data by flux ramps.''')
+    parser.add_argument('--nodm',
+                        action='store_true',
+                        help='Don\'t write demodulated data')
+    parser.add_argument('--twos',
+                        default=True,
+                        action='store_false',
+                        help='Treat 32-bit fields as 32-bit two\'s complement, not 31-bit')
+    parser.add_argument('--frdm',
+                        default=False,
+                        action='store_true',
+                        help='Treat data as having flux ramp demod done in firmware (so output unwrapped phase)')
+    parser.add_argument('-p',
+                        dest='power_spectrum',
+                        action='store_true',
+                        help='Plot power spectrum instead of data')
+    parser.add_argument('-i',
+                        dest='interactive',
+                        action='store_true',
+                        help='Enter interactive mode at end of script')
+    args = parser.parse_args()
+
+    
+    if args.interactive:
+        pl.ion()
+    
+    rd = take_data(args.npack, args.suffix, args.fr, args.twos)
+    
+    # write demodulated data to a file
+    if not args.nodm:
+        dm = rd.demod()
+        with open('%s.dm' % rd.fname, 'wb') as f:
+            pickle.dump((32e6, args.fr, dm), f)
+        np.savetxt('%s.md.txt' % rd.fname, dm)
+    
+    print args.frdm
+    if args.coadd:
+        (r,s,ss) = rd.coadd_by_ramp()
+        pl.plot(np.real(r))
+        pl.plot(np.imag(r), '--')
+        pl.xlabel('Sample Number')
+        pl.ylabel('Channelized Ouput (arb. units')
+        pl.title('Real and Imag Parts of Co-added Data')
+    elif args.ql:
+        if args.frdm:
+            rd.quick_look(welch=True, df=max(10, 40/args.npack), frdm=args.frdm)
+        else:
+            rd.quick_look(welch=True, df=max(10, 128000/args.npack), frdm=args.frdm)
+    elif args.raw:
+        pl.clf()
+        if rd.adc_mode:
+            pl.subplot(2,1,1)
+            pl.plot(rd.data[:,0])
+            pl.subplot(2,1,2)
+            pl.plot(rd.data[:,1])
+            pl.xlabel('Sample Number')
+            pl.ylabel('Raw ADC Output (ADC counts)')
+            pl.title('Raw ADC Output')
+        else:
+            n_chan = rd.n_chan
+            if (n_chan == 1):
+                pl.plot(np.real(rd.data[:,0]))
+                pl.plot(np.imag(rd.data[:,0]))
+                pl.xlabel('Sample Number')
+                pl.ylabel('Channelized Ouput (arb. units)')
+                pl.title('Channelized Output')
+            else:
+                for k in xrange(n_chan):
+                    pl.subplot(int(n_chan/2),2,k+1)
+                    if rd.is_complex:
+                        pl.plot(np.real(rd.data[:,k]))
+                        pl.plot(np.imag(rd.data[:,k]))
+                    else:
+                        if args.frdm:
+                            pl.plot(np.unwrap(rd.data[:,k]/2.0**29*np.pi) / (2*np.pi))
+                        else:
+                            pl.plot(rd.data[:,k])
+                    pl.xlabel('Sample Number')
+                    pl.ylabel('Channelized Ouput (arb. units)')
+                    pl.title('Ch %d Channelized Output' % k)
+        
+    if args.power_spectrum:
+        pass
+        
+    if args.interactive:
+        IPython.embed()
+    else:
+        pl.show()
+        

@@ -1,0 +1,555 @@
+#!/usr/bin/env python
+
+import numpy as np
+import pylab as pl
+from numpy import pi
+import scipy.signal
+
+import argparse, time, sys, subprocess
+import IPython
+
+import roach2_data as r2
+import dsp_interface
+<<<<<<< HEAD
+import lakeshore370
+=======
+>>>>>>> 50ad5183bea4a0dbbf6281f1c4046546f704ea07
+
+
+# Note that sometimes the bluebox doesn't respond the first time you try to set
+# its voltage, so this sets the initial voltage twice.
+class BiasVoltageSource:
+    def __init__(self, source):
+        self.source = source
+        if self.source == 'sim928':
+            import srs_sim928
+            self.sim1 = srs_sim928.SRS_SIM928(pad=3,port=1)
+            self.sim2 = srs_sim928.SRS_SIM928(pad=3,port=2)
+            self.sim1.setOutputOn()
+            self.sim2.setOutputOn()
+        elif self.source == 'sim928right':
+            import srs_sim928
+            self.sim1 = srs_sim928.SRS_SIM928(pad=4,port=3)
+            self.sim2 = srs_sim928.SRS_SIM928(pad=4,port=4)
+            self.sim1.setOutputOn()
+            self.sim2.setOutputOn()
+
+        elif self.source == 'tower':
+			bias_address = 11 #always 11 for Velma
+			bias_channel1 = 0 #0=A,3=D
+			bias_channel2 = 3
+			import bluebox
+			voltage_source_select = 'tower'
+			self.t1 = bluebox.BlueBox(port='vbox', version=voltage_source_select, address=bias_address, channel=bias_channel1)
+			self.t2 = bluebox.BlueBox(port='vbox', version=voltage_source_select, address=bias_address, channel=bias_channel2)
+        else:
+            import bluebox
+            self.bb = bluebox.BlueBox(port='tower',version='mrk2')
+            self.bb_initialized = False
+
+    def setVolt(self, v):
+        if self.source == 'sim928':
+            self.sim1.setvolt(v)
+            self.sim2.setvolt(v)
+        elif self.source == 'sim928right':
+            self.sim1.setvolt(v)
+            self.sim2.setvolt(v)
+
+        elif self.source == 'tower':
+			self.t1.setvolt(v)
+			self.t2.setvolt(v)
+        else:
+            if not self.bb_initialized:
+                self.bb.setvolt(v)
+                time.sleep(0.1)
+            self.bb.setvolt(v)
+
+
+def take_data_async(dsp_name, npack, fsuffix):
+    '''Acquire data from a ROACH2 dsp system.
+    
+    Arguments:
+    dsp_name  -- identify for the ROACH2, from /etc/dsprc
+    npack     -- number of packets of data to acquire
+    fuffix    -- optional suffix to add to filename
+
+    Returns:
+    Popen object
+    '''
+    (dest_ip_str, dest_port, _, _) = dsp_interface.get_udp_config(dsp_name)
+    p = subprocess.Popen(["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--file", fsuffix], stdout=subprocess.PIPE)
+    time.sleep(0.01) # wait for ruc to establish socket
+    return p
+
+
+def calc_v_points():
+    cfg = r2.read_tune_file('experiment.cfg')
+    v_start  = cfg['iv.v_start']  # start voltage
+    v_end    = cfg['iv.v_end']    # end voltage
+    v_step   = cfg['iv.v_step']   # voltage step size
+    both_direction = cfg['iv.both_directions'] # should we take the IV both ways?
+
+    # voltage steps. Ensure that both v_end and v_start are included
+    v = np.linspace(v_start, v_end, int((v_end-v_start)/v_step)+1)
+    if both_direction:
+        v = np.concatenate((v[:-1], v[::-1]))
+    return v
+
+
+def read_max_streamed_channel(dsp_name):
+    return dsp_interface.get_dsp(dsp_name).read_max_streamed_channel()
+
+def _raw_to_radians(raw):
+    if raw.dtype == 'uint32' or raw.dtype == 'int32':
+        return pi*raw/2.0**29
+    else:
+        return pi*raw/2.0**13
+
+
+def unwrap_raw(ang_raw):
+    return np.unwrap(_raw_to_radians(ang_raw), axis=0)/(2*pi)
+
+
+def ramp_tes_bias_async(dsp_name, fr):
+    # Start by reading ramp parameters from experiment.cfg file
+    cfg = r2.read_tune_file('experiment.cfg')
+    v_normal    = cfg['iv.v_normal']    # initial voltage drive normal
+    t_normal    = cfg['iv.t_normal']    # time to wait at normal voltage
+    t_integrate = cfg['iv.t_integrate'] # target integration time per step
+    t_settle    = cfg['iv.t_settle']    # time to wait for TES response to settle
+
+    # voltage steps
+    v = calc_v_points()
+
+    bb = BiasVoltageSource(cfg['iv.v_bias_source'])
+
+    bb.setVolt(v_normal)
+    time.sleep(t_normal)
+    bb.setVolt(v[0])
+    time.sleep(10*t_settle)
+
+    # How many packets do we need to acquire? Experimentation shows that in
+    # addition to the time that we sleep (t_settle + t_integrate), there is
+    # about 15 ms of overhead per voltage value. I don't know where this comes
+    # from, but we assume 17 ms here, just to be safe.
+    #
+    # It would be better to send a signal to ruc to tell it when to stop taking
+    # data. A good idea for the future!
+    single_packet = dsp_interface.take_data(dsp_name, 1,fr)
+    nsamp = single_packet.n_samp # samples / packet
+    npack = int(np.ceil(fr*(t_settle + t_integrate + 0.017)*len(v)/nsamp))
+
+    print "Acquiring %d packets" % npack
+
+    # start taking data
+    p = take_data_async(dsp_name, npack, 'iv')
+
+    # ramp bias
+    for k in xrange(len(v)):
+        sys.stdout.write('\rSetting output to %5.3f V  ' % v[k])
+        sys.stdout.flush()
+        bb.setVolt(v[k])
+        time.sleep(t_settle + t_integrate)
+
+    sys.stdout.write('\nWaiting for ruc to finish ... ') ; sys.stdout.flush()
+    (str_out, str_err) = p.communicate()
+    ret = p.returncode
+    sys.stdout.write('done\n') ; sys.stdout.flush()
+    
+    return (v, ret, str_out, str_err)
+
+
+def ramp_tes_bias(dsp_name, fr, debug):
+    # Start by reading ramp parameters from experiment.cfg file
+    cfg = r2.read_tune_file('experiment.cfg')
+    v_normal    = cfg['iv.v_normal']    # initial voltage drive normal
+    t_normal    = cfg['iv.t_normal']    # time to wait at normal voltage
+    t_integrate = cfg['iv.t_integrate'] # target integration time per step
+    t_settle    = cfg['iv.t_settle']    # time to wait for TES response to settle
+
+    # voltage steps
+    v = calc_v_points()
+
+    # How many packets do we need to acquire? Experimentation shows that in
+    # addition to the time that we sleep (t_settle + t_integrate), there is
+    # about 15 ms of overhead per voltage value. I don't know where this comes
+    # from, but we assume 17 ms here, just to be safe.
+    #
+    # Once we are done ramping, I just terminate the process. It would be
+    # better to just start ruc in a mode where it continuously streams data
+    # until it recieves a signal, at which point it cleans itself up. But I
+    # haven't added this yet!
+    single_packet = dsp_interface.take_data(dsp_name, 1,fr)
+    nsamp = single_packet.n_samp # samples / packet
+    npack = int(np.ceil(fr*(t_settle + t_integrate + 0.015)*len(v)/nsamp))
+
+    # How many samples do we wait for settling and integration time?
+    t_integrate = cfg['iv.t_integrate'] # target integration time per step
+    t_settle    = cfg['iv.t_settle']    # time to wait for TES response to settle
+    nsamp_settle = int(fr*t_settle)
+    nsamp_integrate = int(fr*t_integrate)
+
+    # How many bytes correspond to one sample?
+    bytes_per_sample = single_packet.word_len * single_packet.n_chan
+
+    # Maximum channel streamed by the ROACH2. Not neccesarily the same as the
+    # number of channels in each packet, because 128-channel firmware always
+    # returns 128 channels of data, but only a subset will actually be filled
+    # with demodulated data.
+    nchan = read_max_streamed_channel(dsp_name) 
+    
+    print 'info times', fr, t_settle, t_integrate
+    print 'info samples', nsamp_settle, nsamp_integrate, npack, bytes_per_sample, nchan
+
+    if debug:
+        ang_raw = np.zeros((len(v)*(nsamp_settle+nsamp_integrate), nchan), dtype='int16')
+        ang_unwrapped = np.zeros((len(v)*(nsamp_settle+nsamp_integrate), nchan))
+
+    bb = BiasVoltageSource(cfg['iv.v_bias_source'])
+    
+    bb.setVolt(v_normal)
+    time.sleep(t_normal)
+    bb.setVolt(v[0])
+    time.sleep(10*t_settle)
+
+
+    (dest_ip_str, dest_port, _, _) = dsp_interface.get_udp_config(dsp_name)
+
+    # start streaming data from ruc and throw away header
+    p = subprocess.Popen(["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--stdout"], stdout=subprocess.PIPE)
+    _ = p.stdout.read(32) 
+
+    # Ramp and take data.
+    #
+    # This code looks odd, but it is odd for a reason. There is a delay
+    # (roughly 38 ms) from the time that you command the SRS to go to a
+    # voltage, and the time that the voltage actually changes, and we want the
+    # end of each segment of samples to occur slightly before the voltage
+    # changes. If you think about it for a while, you will realize that this
+    # means that if you have a loop that is setting the voltage, you
+    # can't acquire all of the data for that voltage within that iteration of
+    # the loop! Effectively, you need to commend the voltage to a new value
+    # (roughly 38 ms) before the code that acquires the first sample for that
+    # voltage is executed.
+    #
+    # The approach taken here is to delay at the start of each loop. This means
+    # that the data taken during loop k = 0 will all be from *before* the k=0
+    # voltage is actually set, and so we don't save it. During loop k = 1 we
+    # save the data for v[0], k = 2 for v[1], etc. The loop runs one extra time
+    # at the end to get the data for v[k-1].
+    #
+    # There may be a better way to handle this, but you should think carefully
+    # before making any changes, and test it very well. Running with the
+    # --debug switch is a good way to check that things are working OK.
+    ang2 = np.zeros((len(v), nchan))
+    ang2_std = np.zeros((len(v), nchan))
+    #tt = 0
+    for k in xrange(len(v) + 1):
+        if k < len(v):
+
+            #time.sleep(t_settle + t_integrate - 0.010)
+            #time.sleep(0.050)
+
+            sys.stdout.write('\rSetting output to %5.3f V  ' % v[k])
+            #print 'Setting output to %5.3f V  ' % (v[k])
+            sys.stdout.flush()
+            #t1 = time.time()
+            bb.setVolt(v[k])
+            #t2 = time.time()
+    
+        #if tt > 0:
+        #    print 'loop ex content', time.time() - tt, nsamp_settle + nsamp_integrate, bytes_per_sample
+        #tz = time.time()
+        content = p.stdout.read(bytes_per_sample*(nsamp_settle + nsamp_integrate))
+        #tt = time.time()
+        #print 'content', time.time() - tz
+        
+        if k > 0:
+            decode_type = ">u%d" % single_packet.word_len
+            numpy_type = "u%d" % single_packet.word_len
+            data = np.fromstring(content, dtype=decode_type).astype(numpy_type)
+
+            data.shape = (-1,single_packet.n_chan)
+            data = data[:,:nchan]
+            # Now we unwrap. We have to be careful to be continuous across
+            # segments. In particular, we want to correctly handle the case
+            # where the unwrapping would happen between the last element of one
+            # segment and the first element of the next.
+            #
+            # For the first segment (corresponding to loop k == 1!) we simply
+            # unwrap. For subsequent segments, we do the following:
+            #
+            # * Prepend the last raw value from the prior segment to the
+            #   current segment.
+            #
+            # * Unwrap. Now we have the correct phase relative to the
+            #   (wrapped) last element of prior segment, but not the correct
+            #   overall phase.
+            #
+            # * Adjust the overall phase of the segment to match the phase of
+            #   the last segment
+            #
+            # This is another case where you should used --debug to check
+            # whether any changes you make really work
+            #
+            # xxx - There does appear to be one bug here. If the raw data
+            # changes by 8192 units (which I believe is exactly one flux
+            # quantum), this code will not unwrap the step. But if you unwrap
+            # all the raw data later in one step (i.e., after acquiring all
+            # data), then it *will* unwrap this step. I'm not sure which
+            # behavior is correct, and I don't understand the source of the
+            # difference. Perhaps some annoying floating point thing. Would
+            # probably be better to unwrap the raw (integer) data directly.
+            if k == 1:
+                unwrapped = unwrap_raw(data)
+            else:
+                data1 = np.concatenate((last_data, data), axis=0)
+                unwrapped1 = unwrap_raw(data1)
+                unwrapped1 += last_unwrapped - _raw_to_radians(last_data)/(2*pi)
+                unwrapped = unwrapped1[1:,:]
+                
+            last_unwrapped = unwrapped[-1,:]
+            last_data = data[-1,:].reshape((1,data.shape[1]))
+
+            ang2[k-1]     = np.mean(unwrapped[nsamp_settle:,:], axis=0)
+            ang2_std[k-1] =  np.std(unwrapped[nsamp_settle:,:], axis=0)
+            if debug:
+                ang_unwrapped[(k-1)*(nsamp_settle + nsamp_integrate):(k)*(nsamp_settle + nsamp_integrate),:] = unwrapped
+                ang_raw[(k-1)*(nsamp_settle + nsamp_integrate):(k)*(nsamp_settle + nsamp_integrate),:] = data
+                #ang_raw[(k-0)*(nsamp_settle + nsamp_integrate):(k+1)*(nsamp_settle + nsamp_integrate),:] = data
+        
+    sys.stdout.write('\n')
+
+    content = p.stdout.read()
+    ang_raw_remaining = np.fromstring(content, dtype=decode_type).astype(numpy_type)
+    print 'remaining data:', ang_raw_remaining.shape
+    ang_raw_remaining.shape = (-1,single_packet.n_chan)
+    
+    
+    
+    # kill the ruc process
+    sys.stdout.write("terminate ... "); sys.stdout.flush()
+    p.terminate()
+    sys.stdout.write("kill ... "); sys.stdout.flush()
+    p.kill()
+    sys.stdout.write("done!"); sys.stdout.flush()
+    
+    '''
+    # xxx should add this back under debug mode, and output the additional values
+    ang_debug = unwrap_raw(ang_raw)
+
+    ang_debug = np.zeros((len(v),nchan))
+    ang_debug_std = np.zeros((len(v),nchan))
+    for k in xrange(len(v)):
+        ang_debug[k,:]    = np.mean(ang_debug[k*(nsamp_settle + nsamp_integrate) + nsamp_settle:(k+1)*(nsamp_settle + nsamp_integrate),:],0)
+        ang_debug_std[k,:] = np.std(ang_debug[k*(nsamp_settle + nsamp_integrate) + nsamp_settle:(k+1)*(nsamp_settle + nsamp_integrate),:],0)
+    '''
+    
+    # Leave things at zero bias
+    bb.setVolt(0.0)
+
+    if debug:
+        return (v, ang2, ang2_std, ang_raw, ang_unwrapped, ang_raw_remaining)
+    else:
+        return (v, ang2, ang2_std, ang_raw_remaining)
+
+
+if __name__ == '__main__':
+    
+    utime = int(time.time())
+
+    parser = argparse.ArgumentParser(description='Automatically take IV curves.')
+    parser.add_argument('dsp_name',
+                        type=str,
+                        help='Name of dsp interface to use')
+    parser.add_argument('--load',
+                        help='Load data from previously recorded file')
+    parser.add_argument('--fr',
+                        type=float,
+                        help='Flux ramp frequency')
+    parser.add_argument('-a',
+                        dest='async_data',
+                        action='store_true',
+                        help='Take (and save) continuous data throughout ramp. Doesn\'t save averaged data - only actual UDP packets!')
+    parser.add_argument('--debug',
+                        type=int,
+                        help='Plot debugging information for the specified channel')
+    parser.add_argument('-i',
+                        dest='interactive',
+                        action='store_true',
+                        help='Enter interactive mode at end of script')
+    args = parser.parse_args()
+
+    if args.fr == None:
+        # must get flux ramp frequency from ROACH2
+        dsp = dsp_interface.get_dsp(args.dsp_name)
+        time.sleep(1) # sleep to allow time for katcp interface to wake up
+        fr = 1.0*dsp.read_flux_ramp_freq()
+        print "Using flux ramp frequency obtained from ROACH2: ", fr
+    else:
+        fr = 1.0*args.fr
+        print "Using flux ramp frequency from command line: ", fr
+    
+    if args.interactive:
+        pl.ion()
+    
+    if args.load == None:
+        print '%s_iv' % utime
+
+        # Currently we only support continuous data for temperature sweeps
+        cfg = r2.read_tune_file('experiment.cfg')
+        if cfg['iv.temp_sweep']:
+
+            ls370 = lakeshore370.Lakeshore370(13)
+
+            temp_set = cfg['iv.temp_set']
+
+            # figure out length of arrays
+            nchan = read_max_streamed_channel(args.dsp_name)+1
+            ang = np.zeros((len(temp_set), len(calc_v_points()), nchan))
+            ang_std = np.zeros_like(ang)
+            temp_start = np.zeros(ang.shape[0])
+            temp_end = np.zeros(ang.shape[0])
+
+            for k in xrange(len(temp_set)):
+                # Go to target temperature
+                sys.stdout.write('Going to temperature %5.1f mK ...' % (1e3*temp_set[k])) ; sys.stdout.flush()
+                time.sleep(2)
+                ls370.setTemperatureSetPoint(temp_set[k])
+                time.sleep(cfg['iv.temp_wait1'])
+                if np.abs(temp_set[k] - ls370.getTemperature(1)) > 1e-4:
+                    sys.stdout.write(' Waiting %d more seconds' % cfg['iv.temp_wait2']) ; sys.stdout.flush()
+                    time.sleep(cfg['iv.temp_wait2'])
+                sys.stdout.write('\n') ; sys.stdout.flush()
+
+                temp_start[k] = ls370.getTemperature(cfg['iv.temp_channel'])
+                (v, ang[k,:], ang_std[k,:], _) = ramp_tes_bias(args.dsp_name, fr, False)
+                temp_end[k] = ls370.getTemperature(1)
+
+                # Save data at each temperature step, in case we crash somewhere
+                np.savez('%s_iv' % utime, v=v, ang=ang, ang_std=ang_std, temp_set=temp_set, temp_start=temp_start, temp_end=temp_end, fr=fr, cfg=cfg)
+        elif args.async_data:
+            (v, ret, str_out, str_err) = ramp_tes_bias_async(args.dsp_name, fr)
+            np.savez('%s_iv' % utime, v=v, ret=ret, str_out=str_out, str_err=str_err, fr=fr, cfg=cfg)
+        else:
+            if args.debug:
+                (v, ang, ang_std, ang_raw, ang_unwrapped, ang_raw_remaining) = ramp_tes_bias(args.dsp_name, fr, True)
+                np.savez('%s_iv' % utime, v=v, ang=ang, ang_std=ang_std, ang_raw=ang_raw, ang_raw_remaining=ang_raw_remaining, fr=fr, cfg=cfg)
+            else:
+                (v, ang, ang_std, ang_raw_remaining) = ramp_tes_bias(args.dsp_name, fr, False)
+                np.savez('%s_iv' % utime, v=v, ang=ang, ang_std=ang_std, fr=fr, cfg=cfg)
+    else:
+        print args.load[-4:]
+        if args.load[-4:] != '.npz':
+            data = np.load(args.load + '.npz')
+        else:
+            data = np.load(args.load)
+        cfg = data['cfg'][()]
+        v = data['v']
+        ang = data['ang']
+        ang_std = data['ang_std']
+        fr = data['fr']
+        if 'ang_raw' in data.keys():
+            ang_raw = data['ang_raw']
+        if 'temp_set' in data.keys():
+            temp_set = data['temp_set']
+            temp_start = data['temp_start']
+            temp_end = data['temp_end']
+    
+    if not args.async_data:
+        # Now plotting. We make different plots depending on whether this data includes a temperature sweep.
+        pl.figure(tight_layout=1)
+    
+        Vstart = v[0] - 0.5 # use highest 0.5 V of bias to determine normal branch
+        def adjust_iv(ang):
+            p = np.polyfit(v[v >= Vstart], ang[v >= Vstart], 1)
+            return np.sign(p[0])*(ang - p[1])
+    
+        if args.debug != None:
+
+            t_integrate = cfg['iv.t_integrate'] # target integration time per step
+            t_settle    = cfg['iv.t_settle']    # time to wait for TES response to settle
+            nsamp_settle = int(fr*t_settle)
+            nsamp_integrate = int(fr*t_integrate)
+            nsamp_total = nsamp_settle + nsamp_integrate
+            phi = np.unwrap(pi*ang_raw[:,args.debug]/2.0**13)/(2*pi)
+            phi_max = np.amax(phi) + 0.5
+            phi_min = np.amin(phi) - 0.5
+            for k in xrange(len(v)):
+                pl.plot([k*nsamp_total+nsamp_settle-1, k*nsamp_total+nsamp_settle-1], [phi_min, phi_max], '--k')
+                pl.plot([(k+1)*nsamp_total-1, (k+1)*nsamp_total-1], [phi_min, phi_max], '-k')
+            pl.plot(phi, '-b');
+            pl.plot(ang_raw[:,args.debug]/2.0**14, 'xg')
+            pl.plot(ang_unwrapped[:,args.debug], 'or')
+
+            pl.figure(2)
+            pl.plot(ang_raw_remaining[:,args.debug])
+
+        elif cfg['iv.temp_sweep']:
+    
+            # adjust curves to hit origin
+            ntemp = ang.shape[0]
+            for k in xrange(ntemp):
+                for l in xrange(ang.shape[2]):
+                    p = np.polyfit(v[v >= Vstart], ang[k,v >= Vstart,l], 1)
+                    ang[k,:,l] = adjust_iv(ang[k,:,l])
+                
+            # Now the plotting. One plot per temperature.
+    
+            good_channels = cfg['iv.good_channels']
+            for k in xrange(ntemp):
+                pl.subplot(3,ntemp/3+1,k+1)
+                pl.plot(v, np.transpose(ang[k,:,good_channels]))
+                pl.title('IV Curve (T_bath = %5.1f mK)' % (1e3*temp_set[k]))
+                pl.xlabel('Blue Box Voltage (V)')
+                pl.ylabel('TES Response ($\Phi_0$)')
+    
+        else:
+            good_channels = r2.read_tune_file('experiment.cfg')['iv.good_channels']
+            #good_channels = np.arange(32,64)
+            #good_channels = np.arange(1*(7*4), 2*(7*4))
+            #good_channels = np.arange(4*(7*4), 127)
+            print good_channels, ang.shape
+    
+            # adjust curves to hit origin
+            print ang.shape[1]
+            for l in xrange(ang.shape[1]):
+                print l
+                if l in good_channels:
+                    ang[:,l] = adjust_iv(ang[:,l])
+        
+            # Now do the plotting. We want to limit each plot to 7 channels,
+            # because matplotlib cycles through 7 colors.
+        
+            lpp = 7 # lines per plot
+            nplots = 4 # max plots per figure
+            for k in xrange(len(good_channels)):
+                fignum = k // (lpp*nplots) + 1
+                plotnum = (k % (lpp*nplots))/lpp + 1
+                ch = good_channels[k]
+                pl.figure(fignum)
+                pl.subplot(2, nplots, plotnum)
+                pl.plot(v, ang[:,ch], '-', label=('ch%02d'%ch))
+                pl.title('IV Curve')
+                pl.xlabel('Blue Box Voltage (V)')
+                pl.ylabel('TES Response ($\Phi_0$)')
+    
+                pl.subplot(2, nplots, nplots + plotnum)
+                pl.plot(v, (v / ang[:,ch]) / np.mean(v[v >= Vstart] / ang[v >= Vstart,ch]), '-', label=('ch%02d'%ch))
+                pl.ylim([0, 1.05])
+                pl.xlabel('Blue Box Voltage (V)')
+                pl.ylabel('Relative Slope')
+                pl.legend(ncol=2, loc='lower right', fontsize=8)
+        
+        if args.load == None:
+            #pass
+            #pl.figure(99)
+            pl.figure(fignum+1)
+
+            #pl.plot(ang_raw_remaining[:,good_channels[4]])
+
+    if args.interactive:
+        IPython.embed()
+    else:
+        #pl.show()
+        pass

@@ -1,0 +1,310 @@
+#!/usr/bin/env python
+
+import keysight33600A 
+
+import numpy as np
+import pylab as pl
+from numpy import pi
+import scipy.optimize
+
+import argparse, time #, sys, subprocess
+import IPython
+
+import roach2_data as r2
+import dsp_interface
+
+def func_1pole(f, A, f1):
+    return A/(1 + 1j*f/f1)
+
+def _raw_to_radians(raw):
+    if raw.dtype == 'int32':
+        return pi*raw/2.0**29
+    else:
+        return pi*raw/2.0**13
+
+
+def unwrap_raw(ang_raw):
+    return np.unwrap(_raw_to_radians(ang_raw), axis=0)/(2*pi)
+
+
+# Note that sometimes the bluebox doesn't respond the first time you try to set
+# its voltage, so this sets the initial voltage twice.
+class BiasVoltageSource:
+    def __init__(self, source):
+        self.source = source
+        if self.source == 'sim928':
+            import srs_sim928
+            self.sim1 = srs_sim928.SRS_SIM928(pad=3,port=1)
+            self.sim2 = srs_sim928.SRS_SIM928(pad=3,port=2)
+            self.sim1.setOutputOn()
+            self.sim2.setOutputOn()
+        else:
+            import bluebox
+            self.bb = bluebox.BlueBox(port=source, version='mrk2')
+            self.bb_initialized = False
+
+    def setVolt(self, v):
+        if self.source == 'sim928':
+            self.sim1.setvolt(v)
+            self.sim2.setvolt(v)
+        else:
+            if not self.bb_initialized:
+                self.bb.setvolt(v)
+                time.sleep(0.1)
+            self.bb.setvolt(v)
+
+
+def cos_func(t, A, f, phi, offset):
+    return A*np.cos(2*pi*f*t + phi) + offset
+
+
+def fit_cos(ang, fr, f0):
+    # fit data to a sine wave. We want amplitude and phase. The freq is the
+    # nominal frequency; we also fit for this, but use the passed-in value as
+    # an initial guess.
+
+    # times
+    t = np.arange(len(ang))/fr
+
+    # initial guesses
+    A0 = (np.amax(ang) - np.amin(ang))/2
+    phi0 = np.arctan2(-np.sum(np.sin(2*pi*f0*t) * ang), np.sum(np.cos(2*pi*f0*t) * ang))
+    offset0 = (np.amax(ang) + np.amin(ang))/2
+
+    # do the fit
+    out = scipy.optimize.curve_fit(cos_func, t, ang, [A0, f0, phi0, offset0])
+
+    fit_t = np.arange(10*len(ang))/fr/10
+    fit = cos_func(fit_t, *out[0])
+
+    return out, t, fit_t, fit
+
+def fit_cos2(ang, fr, f0):
+    # fit data to a sine wave. We want amplitude and phase. The freq is the
+    # nominal frequency; in this case we take this as fixed.
+
+    # times
+    t = np.arange(len(ang))/fr
+
+    # initial guesses
+    A0 = (np.amax(ang) - np.amin(ang))/2
+    phi0 = np.arctan2(-np.sum(np.sin(2*pi*f0*t) * ang), np.sum(np.cos(2*pi*f0*t) * ang))
+    offset0 = (np.amax(ang) + np.amin(ang))/2
+
+    def func_fit(t, A, phi, offset):
+        return cos_func(t, A, f0, phi, offset)
+
+    # do the fit
+    out = scipy.optimize.curve_fit(func_fit, t, ang, [A0, phi0, offset0])
+
+    fit_t = np.arange(10*len(ang))/fr/10
+    fit = func_fit(fit_t, *out[0])
+
+    return out, t, fit_t, fit
+
+
+def acquire_cz(dsp_name, fname, fr, cfg, debug, raw):
+    good_channels = cfg['iv.good_channels']
+    ref_channels = cfg['cz.ref_channels']
+    t_min = cfg['cz.t_min']
+
+    if debug != None:
+        pl.figure(9, tight_layout=True)
+
+    # set bias voltage
+    bb = BiasVoltageSource(cfg['iv.v_bias_source'])
+    bb.setVolt(cfg['cz.v_bias'])
+    time.sleep(cfg['iv.t_settle']*10)
+
+    # initialize tickle
+    key = keysight33600A.Keysight33600A()
+    key.setupComplexZ(2)
+    key.setAmplitude(2, cfg['cz.amp'])
+
+    # figure out how many samples per packet
+    single_packet = dsp_interface.take_data(dsp_name, 1,fr)
+    nsamp = single_packet.n_samp # samples / packet
+    
+    freqs = np.logspace(np.log10(cfg['cz.f_start']), np.log10(cfg['cz.f_end']), cfg['cz.f_steps'])
+
+    A_ref   = np.zeros((len(freqs), len(ref_channels)))
+    phi_ref = np.zeros_like(A_ref)
+    A_ch    = np.zeros((len(freqs), single_packet.data.shape[1]))
+    phi_ch  = np.zeros_like(A_ch)
+
+    A_ref_sig   = np.zeros_like(A_ref)
+    phi_ref_sig = np.zeros_like(A_ref)
+    A_ch_sig    = np.zeros_like(A_ch)
+    phi_ch_sig  = np.zeros_like(A_ch)
+
+    for k in xrange(len(freqs)):
+        # integrate for at least t_min, and no less than 10 periods
+        tint = max(t_min, 10.0/freqs[k])
+        
+        # acquire enough samples for tint
+        npack = int(tint * fr / nsamp)
+        print '%.3f Hz, %d packets' % (freqs[k], npack)
+
+        key.setFrequency(2, freqs[k])
+        time.sleep(1.0)
+        rd = dsp_interface.take_data(dsp_name, npack, fr, log=False, twos=False)
+
+        ang = unwrap_raw(rd.data)
+
+        for l in xrange(len(ref_channels)):
+            # allow frequency to float for reference channels
+            (out_tmp, t, fit_t, fit_ref) = fit_cos(ang[:,ref_channels[l]], fr, freqs[k])
+            A_ref[k,l] = out_tmp[0][0]
+            f_ref = out_tmp[0][1]
+            phi_ref[k,l] = out_tmp[0][2]
+
+            A_ref_sig[k,l] = np.sqrt(out_tmp[1][0,0])
+            phi_ref_sig[k,l] = np.sqrt(out_tmp[1][2,2])
+
+            if debug != None:
+                pl.subplot(1,2,1)
+                pl.plot(t, ang[:,ref_channels[l]], '.b')
+                pl.plot(fit_t, fit_ref, '-b')
+
+                print 'bias %d amp %.3f +/- %.3f %% freq %.3f +/- %.3f phase %.3f +/- %.3f %%' % \
+                    (ref_channels[l],
+                     A_ref[k,l], 100*np.sqrt(out_tmp[1][0,0])/A_ref[k,l],
+                     f_ref, np.sqrt(out_tmp[1][1,1]),
+                     phi_ref[k,l], np.abs(np.sqrt(out_tmp[1][2,2])))
+
+        for ch in good_channels:
+            # use frequency from last reference channel
+            (out_tmp, t, fit_t, fit_ch) = fit_cos2(ang[:,ch], fr, f_ref)
+            A_ch[k,ch] = out_tmp[0][0]
+            phi_ch[k,ch] = out_tmp[0][1]
+            
+            A_ch_sig[k,ch] = np.sqrt(out_tmp[1][0,0])
+            phi_ch_sig[k,ch] = np.sqrt(out_tmp[1][1,1])
+
+            if debug == ch:
+                pl.subplot(1,2,2)
+                pl.plot(t, ang[:,ch], '.k')
+                pl.plot(fit_t, fit_ch, '-k')
+
+                print 'ch %d amp %.3f +/- %.3f %% phase %.3f +/- %.3f' % \
+                    (ch,
+                     A_ch[k,ch], 100*np.sqrt(out_tmp[1][0,0])/A_ch[k,ch],
+                     phi_ch[k,ch], np.abs(np.sqrt(out_tmp[1][1,1])))
+
+        if raw != None:
+            np.savez('%s.%d' % (fname, k), ang=ang[:,:33])
+
+    return freqs, A_ref, phi_ref, A_ch, phi_ch, A_ref_sig, phi_ref_sig, A_ch_sig, phi_ch_sig
+
+
+if __name__ == '__main__':
+    
+    utime = int(time.time())
+
+    parser = argparse.ArgumentParser(description='Automatically take complex impedance data.')
+    parser.add_argument('dsp_name',
+                        type=str,
+                        help='Name of dsp interface to use')
+    parser.add_argument('--load',
+                        help='Load data from previously recorded file')
+    parser.add_argument('--fr',
+                        type=float,
+                        help='Flux ramp frequency')
+    parser.add_argument('--debug',
+                        type=int,
+                        help='Plot debugging information for the specified channel')
+    parser.add_argument('--bias',
+                        type=float,
+                        help='Use this DC bias voltage, not the value in experiment.cfg')
+    parser.add_argument('--raw',
+                        action='store_true',
+                        help='Save raw data at each frequency')
+    parser.add_argument('-i',
+                        dest='interactive',
+                        action='store_true',
+                        help='Enter interactive mode at end of script')
+    args = parser.parse_args()
+
+    cfg = r2.read_tune_file('experiment.cfg')
+
+    if args.bias != None:
+        cfg['cz.v_bias'] = args.bias
+
+    if args.fr == None:
+        # must get flux ramp frequency from ROACH2
+        dsp = dsp_interface.get_dsp(args.dsp_name)
+        time.sleep(1) # sleep to allow time for katcp interface to wake up
+        fr = 1.0*dsp.read_flux_ramp_freq()
+        print "Using flux ramp frequency obtained from ROACH2: ", fr
+    else:
+        fr = 1.0*args.fr
+        print "Using flux ramp frequency from command line: ", fr
+    
+    if args.interactive:
+        pl.ion()
+    
+    if args.load == None:
+        fname = '%s_cz' % utime
+        print fname
+        (freqs, A_ref, phi_ref, A_ch, phi_ch, A_ref_sig, phi_ref_sig, A_ch_sig, phi_ch_sig) = acquire_cz(args.dsp_name, fname, fr, cfg, args.debug, args.raw)
+        np.savez(fname, freqs=freqs,
+                 A_ref    =A_ref,     phi_ref    =phi_ref,         A_ch=A_ch,     phi_ch    =phi_ch,
+                 A_ref_sig=A_ref_sig, phi_ref_sig=phi_ref_sig, A_ch_sig=A_ch_sig, phi_ch_sig=phi_ch_sig,
+                 cfg=cfg)
+    else:
+        print args.load[-4:]
+        if args.load[-4:] != '.npz':
+            data = np.load(args.load + '.npz')
+        else:
+            data = np.load(args.load)
+        cfg = data['cfg'][()]
+        freqs = data['freqs']
+        A_ref = data['A_ref']
+        phi_ref = data['phi_ref']
+        A_ch = data['A_ch']
+        phi_ch = data['phi_ch']
+        A_ref_sig = data['A_ref_sig']
+        phi_ref_sig = data['phi_ref_sig']
+        A_ch_sig = data['A_ch_sig']
+        phi_ch_sig = data['phi_ch_sig']
+
+    # Plot quick summary
+    good_channels = cfg['iv.good_channels']
+    ref_channels = cfg['cz.ref_channels']
+    Y = np.zeros_like(A_ch)*1j
+    for ch in good_channels:
+        Y[:,ch] = A_ch[:,ch] * np.exp(1j*(phi_ch[:,ch] - (phi_ref[:,0] + pi)))
+        Y[:,ch] = Y[:,ch]*np.exp(1j*np.angle(func_1pole(freqs, 1.0, 2.95e3)))
+
+    pl.figure(1, tight_layout=True)
+    pl.clf()
+    for k in xrange(len(ref_channels)):
+        pl.subplot(2,2,1)
+        pl.semilogx(freqs, A_ref[:,k]);
+        pl.xlabel('Frequency (Hz)')
+        pl.ylabel('Sine Amplitude (Phi0)')
+        pl.title('Ib Channels')
+
+    for ch in [27]:
+        pl.subplot(2,2,2)
+        pl.plot(np.real(Y[:,ch]), np.imag(Y[:,ch]), '.')
+        pl.axis('equal')
+        pl.title('Good Channels')
+        pl.xlabel('Re{Y}')
+        pl.ylabel('Im{Y}')
+        pl.subplot(2,2,3)
+        pl.semilogx(freqs, np.real(Y[:,ch]), '-b')
+        pl.title('Good Channels')
+        pl.xlabel('Frequency (Hz)')
+        pl.ylabel('Re{Y}')
+        pl.subplot(2,2,4)
+        pl.semilogx(freqs, np.imag(Y[:,ch]), '-b')
+        pl.title('Good Channels')
+        pl.xlabel('Frequency (Hz)')
+        pl.ylabel('Im{Y}')
+    
+    if args.interactive:
+        IPython.embed()
+    else:
+        #pl.show()
+        pass

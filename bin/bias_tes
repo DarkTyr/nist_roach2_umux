@@ -1,0 +1,16 @@
+#!/usr/bin/env python
+
+import argparse
+import bluebox
+
+if __name__ == '__main__':
+
+    parser = argparse.ArgumentParser(description='Apply a bias to the TESs.')
+    parser.add_argument('bias',
+                        type=float,
+                        help='Bias to apply (in Volts)')
+    args = parser.parse_args()
+    
+    bb = bluebox.BlueBox(port='vbox', version='mrk2')
+
+    bb.setvolt(args.bias)
