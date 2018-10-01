@@ -3,20 +3,9 @@ Lakesore370
 Created on Mar 11, 2009
 @author: bennett
 '''
-import sys
 import serial_instrument
-from serial import SEVENBITS, PARITY_ODD
-from lookup import Lookup
 from time import sleep
-import math
-import numpy
-#from scipy.io import read_array #obsolete, replace with numpy.genfromtxt
-import pylab
 from threading import Lock
-
-#import scipy
-#from scipy.interpolate import interp1d
-#from tkSimpleDialog import askfloat
 
 class PhaseMatrix_fsw(serial_instrument.SerialInstrument):
     '''
