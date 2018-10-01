@@ -78,7 +78,7 @@ If you would prefer to install python in some other way, you are free to do so, 
 
 * Install required packages. Note that we are pinning to particular version numbers of some packages
 
-        conda install python=2 numpy scipy ipython matplotlib=1.5 pyqt=4 pandas sympy nose pyserial
+        conda install python=2 numpy scipy ipython matplotlib=1.5 pyqt=4 pandas sympy nose pyserial=2
         pip install construct==2.5.2 katcp==0.5.5 corr==0.7.3
 
 * Install NIST instruments package into the roach2 environment
@@ -87,6 +87,11 @@ If you would prefer to install python in some other way, you are free to do so, 
         (cd nist_qsp_readout/instruments && python setup.py install)
         (cd nist_qsp_readout/bluebox && python setup.py install)
         (cd nist_qsp_readout/named_serial && python setup.py install)
+
+* Build the `ruc` program (used to read UDP packets from the ROACH2)
+
+        cd <repo directory home>
+        (cd nist_qsp_umux/c && make)
 
 * Install the umux software into the roach2 environment
 
