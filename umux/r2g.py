@@ -1395,33 +1395,3 @@ class BRAMTableModel(QAbstractTableModel):
             return '%d'%idx
         return None
 
-styleSheet = '''
-QGroupBox {
-    border: 2px solid black;
-    border-radius: 9px;
-    margin-top: 0.5em;
-}
-
-QGroupBox::title {
-    subcontrol-origin: margin;
-    left: 10px;
-    padding: 0 3px 0 3px;
-}
-'''
-        
-if __name__ == '__main__':
-    app = QApplication(sys.argv)
-    app.setStyleSheet(styleSheet)
-
-    # get dsp name from command-line arguments
-    args = QApplication.arguments()
-    if len(args) < 2:
-        print 'Please specify dsp name on command line. See /etc/dsprc for options.'
-        exit()
-    dsp_name = args[1]
-    
-    window = R2Gui(dsp_name)
-    window.setWindowTitle('ROACH2 GUI - %s' % dsp_name)
-    window.show()
-    sys.exit(app.exec_())
-
