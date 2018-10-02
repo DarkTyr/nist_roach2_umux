@@ -10,10 +10,6 @@ import IPython
 
 import roach2_data as r2
 import dsp_interface
-<<<<<<< HEAD
-import lakeshore370
-=======
->>>>>>> 50ad5183bea4a0dbbf6281f1c4046546f704ea07
 
 
 # Note that sometimes the bluebox doesn't respond the first time you try to set
@@ -399,7 +395,7 @@ if __name__ == '__main__':
         # Currently we only support continuous data for temperature sweeps
         cfg = r2.read_tune_file('experiment.cfg')
         if cfg['iv.temp_sweep']:
-
+            import lakeshore370
             ls370 = lakeshore370.Lakeshore370(13)
 
             temp_set = cfg['iv.temp_set']
