@@ -78,7 +78,7 @@ If you would prefer to install python in some other way, you are free to do so, 
 
 * Install required packages. Note that we are pinning to particular version numbers of some packages
 
-        conda install python=2 numpy scipy ipython matplotlib=1.5 pyqt=4 pandas sympy nose pyserial=2
+        conda install python=2 numpy scipy ipython=1.2 matplotlib=1.3 pyqt=4 pandas sympy nose pyserial=2
         pip install construct==2.5.2 katcp==0.5.5 corr==0.7.3
 
 * Install NIST instruments package into the roach2 environment

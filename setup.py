@@ -13,5 +13,5 @@ if __name__ == "__main__":
           #url='https://bitbucket.org/joe_fowler/mass',
           description='Infrastructure for operating umux readout systems',
           packages=['umux'], 
-          scripts=['c/ruc', 'bin/take_iv', 'bin/r2g'],
+          scripts=['c/ruc', 'bin/take_iv', 'bin/r2g', 'bin/take_noise_data'],
           )
