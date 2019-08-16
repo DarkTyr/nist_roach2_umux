@@ -12,6 +12,9 @@ import if_board
 import tenGbEthernet
 import qdr
 
+import roach2_1chan
+import roach2_32chan
+
 #
 # Supported types of firmware
 # 
@@ -55,6 +58,7 @@ def read_firmware_type(dsp_name):
 
     return FW_UNKNOWN
 
+
 def get_dsp(dsp_name):
     fw_type = read_firmware_type(dsp_name)
     if fw_type == FW_128_CHAN:
@@ -68,6 +72,7 @@ def get_dsp(dsp_name):
     else:
         raise Exception('Unknown firmware type!')
 
+
 def get_fpga(dsp_name):
     dsp_name = string.lower(str(dsp_name))
     config = r2.read_tune_file('/etc/dsprc')
@@ -76,6 +81,7 @@ def get_fpga(dsp_name):
     fpga = katcp_wrapper.FpgaClient(katcp_ip, katcp_port)
     time.sleep(0.1)
     return fpga
+
 
 def get_udp_config(dsp_name):
     dsp_name = string.lower(str(dsp_name))
@@ -86,613 +92,57 @@ def get_udp_config(dsp_name):
     udp_source_port   = config['%s.udp.source.port' % dsp_name]
     return (udp_dest_ip, udp_dest_port, udp_source_ip, udp_source_port)
 
+
 def default_calib_filename(dsp_name):
     dsp_name = string.lower(str(dsp_name))
     config = r2.read_tune_file('/etc/dsprc')
     return config['%s.calib' % dsp_name]
+
 
 def default_phasematrix(dsp_name):
     dsp_name = string.lower(str(dsp_name))
     config = r2.read_tune_file('/etc/dsprc')
     return config['%s.phasematrix' % dsp_name]
 
-class DSPInterface:
-    __metaclass__ = ABCMeta
 
-    @abstractmethod
-    def read_number_of_channels(self):
-        pass
+def take_data(dsp_name, npack, fr, fs=8e6, fsuffix=None, log=False, twos=True):
+    '''Acquire data from a ROACH2 dsp system.
     
-    @abstractmethod
-    def program_channel(self, ch_num, frequency, amplitude, iq_phase_diff, phase_offset):
-        '''Configure the channelizer for a particular channel.
-        
-        Arguments:
-        ch_num        -- the channel to configure
-        frequency     -- the channel's frequency in MHz, before upconversion
-        amplitude     -- the amplitude of the generated tones, as a fraction of the
-                         DAC's full-scale value (i.e., this is a number between 0
-                         and 1 inclusive)
-        iq_phase_diff -- the phase difference between the generated I and Q channels
-        phase_offset  -- a phase offset to be applied to both I and Q channels
-        '''
-        pass
+    Arguments:
+    dsp_name  -- identify for the ROACH2, from /etc/dsprc
+    npack     -- number of packets of data to acquire
+    fr        -- current flux ramp rate
+    fs        -- current sampling rate
+    fuffix    -- optional suffix to add to filename
+    log       -- if True, performs logging. Defaults to False
+    twos      -- if True, R2Data will treat the fields as being two's
+                 complement, but with fewer bits than the field width. E.g.,
+                 in ADC mode, you want this to be set to True, because ADC mode
+                 data returns 13-bit twos complement numbers in 16-bit fields.
+                 But when you are receiving flux-ramp demodulated data (mode 0),
+                 you want this to be False, because the 16 bit field contains a
+                 16-bit two's complement number. For precise behavior, see the
+                 R2Data constructor.
 
-
-    @abstractmethod
-    def reset_tones(self):
-        '''Reset the tone generation. Should be called after configuring the channels'''
-        pass
-
-    @abstractmethod
-    def write_demodulation(self, mix_frequency, start_sample, end_sample):
-        '''Configure flux-ramp demodulation.
-        
-        Arguments:
-        mix_frequency -- The frequency of the sine/cosine waves to mix with, in Hz
-        start_sample  -- The first sample over which to sum
-        end_sample    -- The last sample over which to sum
-        '''
-        pass
-
-    @abstractmethod
-    def read_demodulation(self):
-        '''Reads configuration of flux-ramp demodulation.
-
-        Returns a tuple containing the 3 values (in same order) that are passed into
-        write_demodulation()
-        '''
-
-    @abstractmethod
-    def program_centering(self, ch_num, x0, y0, foo, bar):
-        '''Configure resonance circle centering and rotation for a particular channel.
-
-        Arguments:
-        ch_num -- the channel to configure
-        x0     -- The x coordinate of the center of the resonance circle
-        y0     -- The y coordinate of the center of the resonance circle
-        ???    -- 
-        ???    -- 
-        '''
-        pass
-
-    @abstractmethod
-    def get_data_modes(self):
-        '''Return a list of possible data modes, along with text descriptions.
-
-        Returns a tuple. The first element contains an array of values to use
-        to program the data modes. The second contains a list of strings with
-        descriptions of the data modes.
-        '''
-        pass
-
-    @abstractmethod
-    def program_data_mode(self, mode):
-        '''Place the firmware into a particular data mode.
-
-        Arguments:
-        mode -- The mode to set; this should be one of the values returned by
-                the get_data_modes() method.
-        '''
-        pass
-
-    @abstractmethod
-    def enable_centering(self, enable):
-        '''Enable/disable resonance circule centering.'''
-        pass
-
-    @abstractmethod
-    def enable_roatation(self, enable):
-        '''Enable/disable resonance circule rotation.'''
-        pass
+    Returns:
+      If fsuffix is supplied, save data to a file and returns the filename.
+      If fsuffix is not supplied, creates an R2Data object containing the data, and returns that.
+    '''
+    (dest_ip_str, dest_port, _, _) = get_udp_config(dsp_name)
+    if fsuffix == None:
+        if log:
+            print ["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--stdout"]
+        p = subprocess.Popen(["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--stdout"], stdout=subprocess.PIPE)
+        data = p.stdout.read()
+        rd = r2.R2Data(content=data, fs=fs, fr=fr, log=log, twos=twos)
+        return rd
+    else:
+        if log:
+            print ["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--file", fsuffix]
+        p = subprocess.Popen(["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--file", fsuffix], stdout=subprocess.PIPE)
+        fname = p.stdout.read()
+        return fname.strip()
     
-    @abstractmethod
-    def list_registers(self):
-        '''Returns a list of register names supported by the firmware'''
-        pass
-
-    @abstractmethod
-    def read_int(self, name):
-        '''Read a value from a firmware register'''
-        pass
-    
-    @abstractmethod
-    def write_int(self, name, value):
-        '''Sets a firmware register
-
-        Arguments:
-        name  -- The register name
-        value -- The value to set (a signed 32-bit integer)'''
-        pass
-    
-class R2_4Channel(object):
-    def __init__(self, dsp_name):
-        self.dsp_name = dsp_name
-        self.fpga = get_fpga(self.dsp_name)
-        self.box = roach2NIST.Roach2NIST(self.fpga)
-        self.tenGbe = tenGbEthernet.TenGbEthernet(self.fpga)
-        self.ifBoard = if_board.IF_Board(self.fpga)
-
-    def program_channel(self, ch_num, frequency, amplitude, iq_phase_diff, phase_offset):
-        pass
-
-    def reset_tones(self):
-        self.fpga.write_int('dds_valid', 0)
-        self.fpga.write_int('dds_valid', 1)
-        self.fpga.write_int('dds_valid', 0)
-        self.fpga.write_int('dds_ddc_valid', 0)
-        self.fpga.write_int('dds_ddc_valid', 1)
-        self.fpga.write_int('dds_ddc_valid', 0)
-        
-    def read_demodulation(self):
-        #num = self.fpga.read_int('acc_channel_count')
-        mix_frequency = self.fpga.read_uint('fr_mix_pinc0') / 2.0**32 * 249.65e6
-        blanking_start = int(self.fpga.read_int('acc_blanking_start')/32)
-        blanking_stop = int(self.fpga.read_int('acc_blanking_stop')/32)
-        return (mix_frequency, blanking_start, blanking_stop)
-
-    def write_demodulation(self, mix_frequency, start_sample, end_sample):
-        #self.fpga.write_int('acc_channel_count', num)
-        self.fpga.write_int('acc_blanking_start', 32*start_sample)
-        self.fpga.write_int('acc_blanking_stop', 32*end_sample)
-
-        if(mix_frequency > 128e6):
-            # xxx should raise exception or something
-            return 'The maximum frequency is 128MHz'
-
-        bitwidth = 32
-        samplefreq = 256.00e6
-
-        pinc = (freqHz * 2**bitwidth / samplefreq)
-
-        self.fpga.write_int('fr_mix_pinc0', int(pinc))
-        self.fpga.write_int('fr_mix_config_valid', 0)
-        self.fpga.write_int('fr_mix_config_valid', 1)
-        self.fpga.write_int('fr_mix_config_valid', 0)
-
-    def program_centering(self, ch_num, x0, y0, foo, bar):
-        pass
-
-    def get_data_modes(self):
-        pass
-
-    def program_data_mode(self, mode):
-        pass
-
-    def enable_centering(self, enable):
-        pass
-
-    def enable_roatation(self, enable):
-        pass
-    
-    def list_registers(self):
-        return self.fpga.listdev()
-
-    def read_int(self, name):
-        return self.fpga.read_int(name)
-
-    def write_int(self, name, value):
-        self.fpga.write_int(name, value)
-
-    def power_up(self):
-        self.fpga.progdev('if_board.bof')
-        #self.ifBoard.progAdcClock2(512e6)
-        self.ifBoard.progAdcClock2(499.3e6)
-        self.ifBoard.muxes(1, 0, 0, 0, 1)
-        
-        #self.fpga.progdev(self.ui.cb_firmware.currentText())
-        #self.ifBoard.progAdcClock2(512e6)
-        self.ifBoard.progAdcClock2(499.3e6)
-        self.ifBoard.muxes(1,0,0,0,1)
-        self.tenGbe.configurePort()
-        self.ui.cb_data_mode.setCurrentIndex(4)
-        self.box.progFRDMDataPacketizer(4)
-
-        self.fpga.write_int('acc_channel_count', 4)
-        self.fpga.write_int('acc_blanking_start', 158)
-        self.fpga.write_int('acc_blanking_stop', 54)
-        self.box.progFRMix(153728.49)
-
-    def default_phasematrix(self):
-        return default_phasematrix(self.dsp_name)
-
-    def default_calib_filename(self):
-        return default_calib_filename(self.dsp_name)
-
-class R2_Dummy(object):
-    def __init__(self):
-        self.registers = {}
-        self.registers['DDC_chan0_dds_ddc_pinc'] = 1454007
-        self.registers['DDC_chan0_k'] = 32767
-        self.registers['DDC_chan0_pinc_dac'] = 1454007
-        self.registers['DDC_chan0_pof_dac_I'] = 8388608
-        self.registers['DDC_chan0_pof_dac_Q'] = 209715
-        self.registers['DDC_chan0_pof_ddc_I'] = 8388608
-        self.registers['DDC_chan0_pof_ddc_Q'] = 0
-        self.registers['DDC_chan0_valid_ddc_dds'] = 0
-        self.registers['DDC_chan10_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan10_k'] = 0
-        self.registers['DDC_chan10_pinc_dac'] = 0
-        self.registers['DDC_chan10_pof_dac_I'] = 0
-        self.registers['DDC_chan10_pof_dac_Q'] = 0
-        self.registers['DDC_chan10_pof_ddc_I'] = 0
-        self.registers['DDC_chan10_pof_ddc_Q'] = 0
-        self.registers['DDC_chan10_valid_ddc_dds'] = 0
-        self.registers['DDC_chan11_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan11_k'] = 0
-        self.registers['DDC_chan11_pinc_dac'] = 0
-        self.registers['DDC_chan11_pof_dac_I'] = 0
-        self.registers['DDC_chan11_pof_dac_Q'] = 0
-        self.registers['DDC_chan11_pof_ddc_I'] = 0
-        self.registers['DDC_chan11_pof_ddc_Q'] = 0
-        self.registers['DDC_chan11_valid_ddc_dds'] = 0
-        self.registers['DDC_chan12_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan12_k'] = 0
-        self.registers['DDC_chan12_pinc_dac'] = 0
-        self.registers['DDC_chan12_pof_dac_I'] = 0
-        self.registers['DDC_chan12_pof_dac_Q'] = 0
-        self.registers['DDC_chan12_pof_ddc_I'] = 0
-        self.registers['DDC_chan12_pof_ddc_Q'] = 0
-        self.registers['DDC_chan12_valid_ddc_dds'] = 0
-        self.registers['DDC_chan13_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan13_k'] = 0
-        self.registers['DDC_chan13_pinc_dac'] = 0
-        self.registers['DDC_chan13_pof_dac_I'] = 0
-        self.registers['DDC_chan13_pof_dac_Q'] = 0
-        self.registers['DDC_chan13_pof_ddc_I'] = 0
-        self.registers['DDC_chan13_pof_ddc_Q'] = 0
-        self.registers['DDC_chan13_valid_ddc_dds'] = 0
-        self.registers['DDC_chan14_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan14_k'] = 0
-        self.registers['DDC_chan14_pinc_dac'] = 0
-        self.registers['DDC_chan14_pof_dac_I'] = 0
-        self.registers['DDC_chan14_pof_dac_Q'] = 0
-        self.registers['DDC_chan14_pof_ddc_I'] = 0
-        self.registers['DDC_chan14_pof_ddc_Q'] = 0
-        self.registers['DDC_chan14_valid_ddc_dds'] = 0
-        self.registers['DDC_chan15_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan15_k'] = 0
-        self.registers['DDC_chan15_pinc_dac'] = 0
-        self.registers['DDC_chan15_pof_dac_I'] = 0
-        self.registers['DDC_chan15_pof_dac_Q'] = 0
-        self.registers['DDC_chan15_pof_ddc_I'] = 0
-        self.registers['DDC_chan15_pof_ddc_Q'] = 0
-        self.registers['DDC_chan15_valid_ddc_dds'] = 0
-        self.registers['DDC_chan16_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan16_k'] = 0
-        self.registers['DDC_chan16_pinc_dac'] = 0
-        self.registers['DDC_chan16_pof_dac_I'] = 0
-        self.registers['DDC_chan16_pof_dac_Q'] = 0
-        self.registers['DDC_chan16_pof_ddc_I'] = 0
-        self.registers['DDC_chan16_pof_ddc_Q'] = 0
-        self.registers['DDC_chan16_valid_ddc_dds'] = 0
-        self.registers['DDC_chan17_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan17_k'] = 0
-        self.registers['DDC_chan17_pinc_dac'] = 0
-        self.registers['DDC_chan17_pof_dac_I'] = 0
-        self.registers['DDC_chan17_pof_dac_Q'] = 0
-        self.registers['DDC_chan17_pof_ddc_I'] = 0
-        self.registers['DDC_chan17_pof_ddc_Q'] = 0
-        self.registers['DDC_chan17_valid_ddc_dds'] = 0
-        self.registers['DDC_chan18_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan18_k'] = 0
-        self.registers['DDC_chan18_pinc_dac'] = 0
-        self.registers['DDC_chan18_pof_dac_I'] = 0
-        self.registers['DDC_chan18_pof_dac_Q'] = 0
-        self.registers['DDC_chan18_pof_ddc_I'] = 0
-        self.registers['DDC_chan18_pof_ddc_Q'] = 0
-        self.registers['DDC_chan18_valid_ddc_dds'] = 0
-        self.registers['DDC_chan19_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan19_k'] = 0
-        self.registers['DDC_chan19_pinc_dac'] = 0
-        self.registers['DDC_chan19_pof_dac_I'] = 0
-        self.registers['DDC_chan19_pof_dac_Q'] = 0
-        self.registers['DDC_chan19_pof_ddc_I'] = 0
-        self.registers['DDC_chan19_pof_ddc_Q'] = 0
-        self.registers['DDC_chan19_valid_ddc_dds'] = 0
-        self.registers['DDC_chan1_dds_ddc_pinc'] = 1454007
-        self.registers['DDC_chan1_k'] = 0
-        self.registers['DDC_chan1_pinc_dac'] = 1454007
-        self.registers['DDC_chan1_pof_dac_I'] = 8388608
-        self.registers['DDC_chan1_pof_dac_Q'] = 209715
-        self.registers['DDC_chan1_pof_ddc_I'] = 8388608
-        self.registers['DDC_chan1_pof_ddc_Q'] = 93206
-        self.registers['DDC_chan1_valid_ddc_dds'] = 0
-        self.registers['DDC_chan20_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan20_k'] = 0
-        self.registers['DDC_chan20_pinc_dac'] = 0
-        self.registers['DDC_chan20_pof_dac_I'] = 0
-        self.registers['DDC_chan20_pof_dac_Q'] = 0
-        self.registers['DDC_chan20_pof_ddc_I'] = 0
-        self.registers['DDC_chan20_pof_ddc_Q'] = 0
-        self.registers['DDC_chan20_valid_ddc_dds'] = 0
-        self.registers['DDC_chan21_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan21_k'] = 0
-        self.registers['DDC_chan21_pinc_dac'] = 0
-        self.registers['DDC_chan21_pof_dac_I'] = 0
-        self.registers['DDC_chan21_pof_dac_Q'] = 0
-        self.registers['DDC_chan21_pof_ddc_I'] = 0
-        self.registers['DDC_chan21_pof_ddc_Q'] = 0
-        self.registers['DDC_chan21_valid_ddc_dds'] = 0
-        self.registers['DDC_chan22_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan22_k'] = 0
-        self.registers['DDC_chan22_pinc_dac'] = 0
-        self.registers['DDC_chan22_pof_dac_I'] = 0
-        self.registers['DDC_chan22_pof_dac_Q'] = 0
-        self.registers['DDC_chan22_pof_ddc_I'] = 0
-        self.registers['DDC_chan22_pof_ddc_Q'] = 0
-        self.registers['DDC_chan22_valid_ddc_dds'] = 0
-        self.registers['DDC_chan23_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan23_k'] = 0
-        self.registers['DDC_chan23_pinc_dac'] = 0
-        self.registers['DDC_chan23_pof_dac_I'] = 0
-        self.registers['DDC_chan23_pof_dac_Q'] = 0
-        self.registers['DDC_chan23_pof_ddc_I'] = 0
-        self.registers['DDC_chan23_pof_ddc_Q'] = 0
-        self.registers['DDC_chan23_valid_ddc_dds'] = 0
-        self.registers['DDC_chan24_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan24_k'] = 0
-        self.registers['DDC_chan24_pinc_dac'] = 0
-        self.registers['DDC_chan24_pof_dac_I'] = 0
-        self.registers['DDC_chan24_pof_dac_Q'] = 0
-        self.registers['DDC_chan24_pof_ddc_I'] = 0
-        self.registers['DDC_chan24_pof_ddc_Q'] = 0
-        self.registers['DDC_chan24_valid_ddc_dds'] = 0
-        self.registers['DDC_chan25_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan25_k'] = 0
-        self.registers['DDC_chan25_pinc_dac'] = 0
-        self.registers['DDC_chan25_pof_dac_I'] = 0
-        self.registers['DDC_chan25_pof_dac_Q'] = 0
-        self.registers['DDC_chan25_pof_ddc_I'] = 0
-        self.registers['DDC_chan25_pof_ddc_Q'] = 0
-        self.registers['DDC_chan25_valid_ddc_dds'] = 0
-        self.registers['DDC_chan26_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan26_k'] = 0
-        self.registers['DDC_chan26_pinc_dac'] = 0
-        self.registers['DDC_chan26_pof_dac_I'] = 0
-        self.registers['DDC_chan26_pof_dac_Q'] = 0
-        self.registers['DDC_chan26_pof_ddc_I'] = 0
-        self.registers['DDC_chan26_pof_ddc_Q'] = 0
-        self.registers['DDC_chan26_valid_ddc_dds'] = 0
-        self.registers['DDC_chan27_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan27_k'] = 0
-        self.registers['DDC_chan27_pinc_dac'] = 0
-        self.registers['DDC_chan27_pof_dac_I'] = 0
-        self.registers['DDC_chan27_pof_dac_Q'] = 0
-        self.registers['DDC_chan27_pof_ddc_I'] = 0
-        self.registers['DDC_chan27_pof_ddc_Q'] = 0
-        self.registers['DDC_chan27_valid_ddc_dds'] = 0
-        self.registers['DDC_chan28_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan28_k'] = 0
-        self.registers['DDC_chan28_pinc_dac'] = 0
-        self.registers['DDC_chan28_pof_dac_I'] = 0
-        self.registers['DDC_chan28_pof_dac_Q'] = 0
-        self.registers['DDC_chan28_pof_ddc_I'] = 0
-        self.registers['DDC_chan28_pof_ddc_Q'] = 0
-        self.registers['DDC_chan28_valid_ddc_dds'] = 0
-        self.registers['DDC_chan29_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan29_k'] = 0
-        self.registers['DDC_chan29_pinc_dac'] = 0
-        self.registers['DDC_chan29_pof_dac_I'] = 0
-        self.registers['DDC_chan29_pof_dac_Q'] = 0
-        self.registers['DDC_chan29_pof_ddc_I'] = 0
-        self.registers['DDC_chan29_pof_ddc_Q'] = 0
-        self.registers['DDC_chan29_valid_ddc_dds'] = 0
-        self.registers['DDC_chan2_dds_ddc_pinc'] = 1454007
-        self.registers['DDC_chan2_k'] = 0
-        self.registers['DDC_chan2_pinc_dac'] = 1454007
-        self.registers['DDC_chan2_pof_dac_I'] = 8388608
-        self.registers['DDC_chan2_pof_dac_Q'] = 209715
-        self.registers['DDC_chan2_pof_ddc_I'] = 8388608
-        self.registers['DDC_chan2_pof_ddc_Q'] = -93207
-        self.registers['DDC_chan2_valid_ddc_dds'] = 0
-        self.registers['DDC_chan30_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan30_k'] = 0
-        self.registers['DDC_chan30_pinc_dac'] = 0
-        self.registers['DDC_chan30_pof_dac_I'] = 0
-        self.registers['DDC_chan30_pof_dac_Q'] = 0
-        self.registers['DDC_chan30_pof_ddc_I'] = 0
-        self.registers['DDC_chan30_pof_ddc_Q'] = 0
-        self.registers['DDC_chan30_valid_ddc_dds'] = 0
-        self.registers['DDC_chan31_dds_ddc_pinc'] = 131
-        self.registers['DDC_chan31_k'] = 0
-        self.registers['DDC_chan31_pinc_dac'] = 131
-        self.registers['DDC_chan31_pof_dac_I'] = 0
-        self.registers['DDC_chan31_pof_dac_Q'] = 0
-        self.registers['DDC_chan31_pof_ddc_I'] = 0
-        self.registers['DDC_chan31_pof_ddc_Q'] = 0
-        self.registers['DDC_chan31_valid_ddc_dds'] = 0
-        self.registers['DDC_chan3_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan3_k'] = 0
-        self.registers['DDC_chan3_pinc_dac'] = 0
-        self.registers['DDC_chan3_pof_dac_I'] = 0
-        self.registers['DDC_chan3_pof_dac_Q'] = 0
-        self.registers['DDC_chan3_pof_ddc_I'] = 0
-        self.registers['DDC_chan3_pof_ddc_Q'] = 0
-        self.registers['DDC_chan3_valid_ddc_dds'] = 0
-        self.registers['DDC_chan4_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan4_k'] = 0
-        self.registers['DDC_chan4_pinc_dac'] = 0
-        self.registers['DDC_chan4_pof_dac_I'] = 0
-        self.registers['DDC_chan4_pof_dac_Q'] = 0
-        self.registers['DDC_chan4_pof_ddc_I'] = 0
-        self.registers['DDC_chan4_pof_ddc_Q'] = 0
-        self.registers['DDC_chan4_valid_ddc_dds'] = 0
-        self.registers['DDC_chan5_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan5_k'] = 0
-        self.registers['DDC_chan5_pinc_dac'] = 0
-        self.registers['DDC_chan5_pof_dac_I'] = 0
-        self.registers['DDC_chan5_pof_dac_Q'] = 0
-        self.registers['DDC_chan5_pof_ddc_I'] = 0
-        self.registers['DDC_chan5_pof_ddc_Q'] = 0
-        self.registers['DDC_chan5_valid_ddc_dds'] = 0
-        self.registers['DDC_chan6_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan6_k'] = 0
-        self.registers['DDC_chan6_pinc_dac'] = 0
-        self.registers['DDC_chan6_pof_dac_I'] = 0
-        self.registers['DDC_chan6_pof_dac_Q'] = 0
-        self.registers['DDC_chan6_pof_ddc_I'] = 0
-        self.registers['DDC_chan6_pof_ddc_Q'] = 0
-        self.registers['DDC_chan6_valid_ddc_dds'] = 0
-        self.registers['DDC_chan7_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan7_k'] = 0
-        self.registers['DDC_chan7_pinc_dac'] = 0
-        self.registers['DDC_chan7_pof_dac_I'] = 0
-        self.registers['DDC_chan7_pof_dac_Q'] = 0
-        self.registers['DDC_chan7_pof_ddc_I'] = 0
-        self.registers['DDC_chan7_pof_ddc_Q'] = 0
-        self.registers['DDC_chan7_valid_ddc_dds'] = 0
-        self.registers['DDC_chan8_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan8_k'] = 0
-        self.registers['DDC_chan8_pinc_dac'] = 0
-        self.registers['DDC_chan8_pof_dac_I'] = 0
-        self.registers['DDC_chan8_pof_dac_Q'] = 0
-        self.registers['DDC_chan8_pof_ddc_I'] = 0
-        self.registers['DDC_chan8_pof_ddc_Q'] = 0
-        self.registers['DDC_chan8_valid_ddc_dds'] = 0
-        self.registers['DDC_chan9_dds_ddc_pinc'] = 0
-        self.registers['DDC_chan9_k'] = 0
-        self.registers['DDC_chan9_pinc_dac'] = 0
-        self.registers['DDC_chan9_pof_dac_I'] = 0
-        self.registers['DDC_chan9_pof_dac_Q'] = 0
-        self.registers['DDC_chan9_pof_ddc_I'] = 0
-        self.registers['DDC_chan9_pof_ddc_Q'] = 0
-        self.registers['DDC_chan9_valid_ddc_dds'] = 0
-        self.registers['DDC_dac_dds_valid'] = 0
-        self.registers['acc_acc_reset'] = 0
-        self.registers['acc_blanking_start'] = 187776
-        self.registers['acc_blanking_stop'] = 22592
-        self.registers['center_rotate_din'] = -2050939408
-        self.registers['center_rotate_enable'] = 1
-        self.registers['center_rotate_wr_addr'] = 2
-        self.registers['center_rotate_wr_en'] = 0
-        self.registers['center_sync_delay'] = 0
-        self.registers['center_sync_extend_en'] = 0
-        self.registers['center_translate_din'] = -159318770
-        self.registers['center_translate_enable'] = 1
-        self.registers['center_translate_wr_addr'] = 2
-        self.registers['center_translate_wr_en'] = 0
-        self.registers['data_channelCount'] = 32
-        self.registers['data_channelSamp'] = 31
-        self.registers['data_enable'] = 1
-        self.registers['data_flags'] = 22
-        self.registers['data_packetFrameSettings'] = 2032608
-        self.registers['data_packetType'] = 0
-        self.registers['data_packetVersion'] = 0
-        self.registers['data_selector'] = 2
-        self.registers['firmware_data_modes'] = 6
-        self.registers['firmware_ddc_dec_factor'] = 64
-        self.registers['firmware_ddc_form'] = 1
-        self.registers['firmware_fr_dds'] = 0
-        self.registers['firmware_num_channels'] = 32
-        self.registers['firmware_tone_dds'] = 0
-        self.registers['firmware_version_major'] = 7
-        self.registers['firmware_version_minor'] = 0
-        self.registers['firmware_version_sub_minor'] = 2
-        self.registers['fr_mix_config_valid'] = 0
-        self.registers['fr_mix_pinc0'] = 52002
-        self.registers['if_board_control'] = 0
-        self.registers['if_board_data'] = 0
-        self.registers['if_board_start'] = 0
-        self.registers['info_fluxramp_rate'] = 0
-        self.registers['info_fluxramp_vpp'] = 0
-        self.registers['info_ifBoard_atten_in'] = 0
-        self.registers['info_ifBoard_atten_out'] = 0
-        self.registers['info_ifBoard_clk_reg0'] = 0
-        self.registers['info_ifBoard_clk_reg1'] = 0
-        self.registers['info_ifBoard_clk_reg2'] = 0
-        self.registers['info_ifBoard_clk_reg3'] = 0
-        self.registers['info_ifBoard_clk_reg4'] = 0
-        self.registers['info_ifBoard_lo_reg0'] = 0
-        self.registers['info_ifBoard_lo_reg1'] = 0
-        self.registers['info_ifBoard_lo_reg2'] = 0
-        self.registers['info_ifBoard_lo_reg3'] = 0
-        self.registers['info_ifBoard_lo_reg4'] = 0
-        self.registers['info_ifBoard_muxes'] = 0
-        self.registers['reset'] = 0
-        self.registers['sfp_gpio_data_ded'] = 0
-        self.registers['sfp_gpio_data_in'] = 520
-        self.registers['sfp_gpio_data_oe'] = 0
-        self.registers['sfp_gpio_data_out'] = 0
-        self.registers['sfp_mdio_sel'] = 0
-        self.registers['sfp_op_addr'] = 0
-        self.registers['sfp_op_data'] = 0
-        self.registers['sfp_op_dbg'] = 0
-        self.registers['sfp_op_dbg1'] = 305419896
-        self.registers['sfp_op_issue'] = 1
-        self.registers['sfp_op_result'] = 0
-        self.registers['sfp_op_type'] = 0
-        self.registers['sys_board_id'] = -1161953279
-        self.registers['sys_clkcounter'] = 326513517
-        self.registers['sys_rev'] = 0
-        self.registers['sys_rev_rcs'] = 0
-        self.registers['sys_scratchpad'] = 305419896
-        self.registers['tengbe_dest_ip'] = -1062731007
-        self.registers['tengbe_dest_port'] = 60000
-        self.registers['tengbe_gbe0'] = 514
-        self.registers['tengbe_gbe0'] = 999999
-        
-        #self.fpga = katcp_wrapper.FpgaClient('192.168.0.137', 7147)
-
-    def read_number_of_channels(self):
-        return 8
-
-    def read_channel(self, ch_num):
-        return (10.0, 10.0, 0.125, 90.1, 0.0, 89.9, 0.0)
-
-    def write_channel(self, ch_num, frequency, amplitude, up_iq_phase_diff, up_phase_offset, down_iq_phase_diff, down_phase_offset):
-        pass
-
-    def reset_tones(self):
-        pass
-
-    def read_demodulation(self):
-       return (10, 40, 55e3)
-   
-    def write_demodulation(self, mix_frequency, start_sample, end_sample):
-       pass
-   
-    def program_centering(self, ch_num, x0, y0, foo, bar):
-        pass
-
-    def get_data_modes(self):
-        pass
-
-    def read_data_mode(self):
-        return self.registers['data_selector']
-    
-    def write_data_mode(self, mode):
-        self.registers['data_selector'] = mode
-
-    def read_centering(self):
-        return self.registers['center_translate_enable'] and self.registers['center_rotate_enable']
-
-    def write_centering(self, val):
-        self.registers['center_translate_enable'] = val
-        self.registers['center_rotate_enable'] = val
-
-    def enable_roatation(self, enable):
-        pass
-    
-    def list_registers(self):
-        return self.registers.keys()
-
-    def read_int(self, name):
-        return self.registers[name]
-
-    def write_int(self, name, value):
-        self.registers[name] = value
-
-    def take_data(self, npack, fr):
-        return r2.R2Data('1455147464_ttmp', fs=249.65e6/32, fr=1e3)
-
-    def default_phasematrix(self):
-        return default_phasematrix(self.dsp_name)
-
-    def default_calib_filename(self):
-        return default_calib_filename(self.dsp_name)
-
-import roach2_32chan
 
 class R2_32Channel(object):
     def __init__(self, dsp_name):
@@ -868,6 +318,7 @@ class R2_32Channel(object):
     def default_calib_filename(self):
         return default_calib_filename(self.dsp_name)
 
+
 class R2_16Channel(R2_32Channel):
     def __init__(self, dsp_name):
         super(R2_16Channel, self).__init__(dsp_name)
@@ -887,8 +338,6 @@ class R2_16Channel(R2_32Channel):
         self.fpga.write_int('acc_blanking_stop', 32*blanking_stop)
         self.box.progFRMix(mix_frequency)
 
-
-import roach2_1chan
 
 class R2_ACBias(R2_32Channel):
     def __init__(self, dsp_name):
@@ -929,163 +378,6 @@ class R2_ACBias(R2_32Channel):
         #time.sleep(1)
         #self.fpga.write_int('reset', 0)
 
-class R2_1Channel(object):
-    def __init__(self, dsp_name):
-        self.dsp_name = dsp_name
-        self.fpga = get_fpga(self.dsp_name)
-        self.box = roach2_1chan.Roach2NIST(self.fpga)
-        self.ifBoard = if_board.IF_Board(self.fpga)
-        self._const_sampleRate = 256.0  # Msps
-        self._const_dac_dds_bitwidth = 24
-
-    def read_number_of_channels(self):
-        return self.box.channel_count
-
-    def read_number_of_channels_streamed(self):
-        return self.read_number_of_channels()
-
-    def read_max_streamed_channel(self):
-        return self.read_number_of_channels()
-
-    def read_channel(self, channel):
-        # register names
-        str_reg_k = 'DDC_chan' + str(channel) + '_k'
-        str_reg_pinc0 = 'DDC_chan' + str(channel) + '_pinc_dac'
-        str_reg_pinc1 = 'DDC_chan' + str(channel) + '_dds_ddc_pinc'
-        str_reg_dac_I = 'DDC_chan' + str(channel) + '_pof_dac_I'
-        str_reg_dac_Q = 'DDC_chan' + str(channel) + '_pof_dac_Q'
-        str_reg_ddc_I = 'DDC_chan' + str(channel) + '_pof_ddc_I'
-        str_reg_ddc_Q = 'DDC_chan' + str(channel) + '_pof_ddc_Q'
-        str_reg_valid = 'DDC_chan' + str(channel) + '_valid_ddc_dds'
-
-
-        # Amplitude
-        amp = self.fpga.read_int(str_reg_k) / float(2**15 -1)
-
-        # frequencies
-        freq_conv = self._const_sampleRate / 2.0**self._const_dac_dds_bitwidth
-        freq_up   = self.fpga.read_int(str_reg_pinc0) * freq_conv 
-        freq_down = self.fpga.read_int(str_reg_pinc1) * freq_conv
-
-        # phase angles
-        phase_conv = 360.0 / 2.0**self._const_dac_dds_bitwidth
-        up_phase_I   = self.fpga.read_int(str_reg_dac_I) * phase_conv
-        up_phase_Q   = self.fpga.read_int(str_reg_dac_Q) * phase_conv
-        down_phase_I = self.fpga.read_int(str_reg_ddc_I) * phase_conv
-        down_phase_Q = self.fpga.read_int(str_reg_ddc_Q) * phase_conv
-
-        return (freq_up, freq_down, amp,
-                up_phase_Q - up_phase_I, up_phase_I,
-                down_phase_Q - down_phase_I, down_phase_I)
-
-    def write_channel(self, ch_num, freq, amp, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset):
-        freq_Mhz = freq
-        dac_theta_I = up_phase_offset
-        dac_theta_Q = up_phase_offset + up_iq_delta
-        ddc_theta_I = down_phase_offset
-        ddc_theta_Q = down_phase_offset + down_iq_delta
-        self.box.prog_chan_ddc(freq_Mhz, dac_theta_I, dac_theta_Q, ddc_theta_I, ddc_theta_Q, ch_num)
-        self.box.prog_chan_power(amp, ch_num)
-
-    def reset_tones(self):
-        self.box.prog_dds()
-
-    def read_demodulation(self):
-        blanking_start = self.fpga.read_int('acc_blanking_start')
-        blanking_stop = self.fpga.read_int('acc_blanking_stop')
-        bitwidth = 32
-        samplefreq = 256e6
-        pinc = self.fpga.read_int('fr_mix_pinc0')
-        freq = pinc *samplefreq / 2**bitwidth
-
-        return (blanking_start, blanking_stop, freq)
-   
-    def write_demodulation(self, blanking_start, blanking_stop, mix_frequency):
-        self.fpga.write_int('acc_blanking_start', blanking_start)
-        self.fpga.write_int('acc_blanking_stop', blanking_stop)
-        self.box.progFRMix(mix_frequency)
-
-    def get_data_modes(self):
-        return [
-            (0, 'Mode 0 - 4 Tone Flux Ramp Demod Output'),
-            (1, 'Mode 1 - 4 Tone Accumulator Output'),
-            (2, 'Mode 2 - 4 Tone FR LO mix'),
-            (3, 'Mode 3 - 4 Tone data R and I after arctan1'),
-            (4, 'Mode 4 - 4 Tone data R and I after DDC'),
-            (5, 'Mode 5 - raw ADC I and Q data')]
-
-    def read_data_mode(self):
-        return self.fpga.read_int('data_selector')
-    
-    def write_data_mode(self, mode):
-        self.box.prog_data_packetizer(mode)
-
-    def read_centering(self):
-        return self.fpga.read_int('center_translate_enable') and self.fpga.read_int('center_rotate_enable')
-
-    def write_centering(self, val):
-        self.fpga.write_int('center_translate_enable', val)
-        self.fpga.write_int('center_rotate_enable', val)
-
-    def read_flux_ramp_freq(self):
-        return self.fpga.read_int('info_fluxramp_rate')
-
-    def write_flux_ramp_freq(self, val):
-        print '1 chan'
-        return self.fpga.write_int('info_fluxramp_rate', val)
-
-    def enable_roatation(self, enable):
-        pass
-    
-    def list_registers(self):
-        return self.fpga.listdev()
-
-    def read_int(self, name):
-        return self.fpga.read_int(name)
-
-    def write_int(self, name, value):
-        self.fpga.write_int(name, value)
-
-    def take_data(self, npack, fr, fs=128e6, twos=True):
-        return take_data(self.dsp_name, npack, fr, fs=fs, twos=twos)
-
-    def power_up(self, firmware):
-        # xxx should pass in data mode to set
-        self.fpga.progdev('if_board.bof')
-        #self.ifBoard.progAdcClock2(512e6)
-        self.ifBoard.progAdcClock2(499.3e6)
-        self.ifBoard.muxes(1, 0, 0, 0, 1)
-        
-        self.fpga.progdev(firmware)
-        #self.ifBoard.progAdcClock2(512e6)
-        self.ifBoard.progAdcClock2(499.3e6)
-        self.ifBoard.muxes(1,0,0,0,1)
-
-        '''Get the Tengbe ready'''
-        (dest_ip_str, dest_port, source_ip_str, source_port) = get_udp_config(self.dsp_name)
-        dest_ip = struct.unpack("!L", socket.inet_aton(dest_ip_str))[0]
-        source_ip = struct.unpack("!L", socket.inet_aton(source_ip_str))[0]
-        mac_base = (2 << 40) + (2 << 32)
-        self.fpga.tap_start('tap3', 'tengbe_gbe0', mac_base + source_ip, source_ip, source_port)
-        self.write_int('tengbe_dest_ip', dest_ip)
-        self.write_int('tengbe_dest_port', dest_port)
-        time.sleep(7)  # sleep for a bit so it can build the routing table
-
-        self.box.prog_data_packetizer(4)
-
-        #self.fpga.write_int('acc_channel_count', 4) # xxx needed anymore?
-        self.fpga.write_int('acc_blanking_start', 158)
-        self.fpga.write_int('acc_blanking_stop', 54)
-        self.box.progFRMix(153728.49)
-
-    def prog_chan_center(self, channel, x0, y0):
-        self.box.prog_chan_center(x0, y0, channel)
-
-    def default_phasematrix(self):
-        return default_phasematrix(self.dsp_name)
-
-    def default_calib_filename(self):
-        return default_calib_filename(self.dsp_name)
 
 class R2_128Channel(object):
     def __init__(self, dsp_name):
@@ -1576,41 +868,4 @@ class R2_128Channel(object):
     def default_calib_filename(self):
         return default_calib_filename(self.dsp_name)
 
-def take_data(dsp_name, npack, fr, fs=8e6, fsuffix=None, log=False, twos=True):
-    '''Acquire data from a ROACH2 dsp system.
-    
-    Arguments:
-    dsp_name  -- identify for the ROACH2, from /etc/dsprc
-    npack     -- number of packets of data to acquire
-    fr        -- current flux ramp rate
-    fs        -- current sampling rate
-    fuffix    -- optional suffix to add to filename
-    log       -- if True, performs logging. Defaults to False
-    twos      -- if True, R2Data will treat the fields as being two's
-                 complement, but with fewer bits than the field width. E.g.,
-                 in ADC mode, you want this to be set to True, because ADC mode
-                 data returns 13-bit twos complement numbers in 16-bit fields.
-                 But when you are receiving flux-ramp demodulated data (mode 0),
-                 you want this to be False, because the 16 bit field contains a
-                 16-bit two's complement number. For precise behavior, see the
-                 R2Data constructor.
 
-    Returns:
-      If fsuffix is supplied, save data to a file and returns the filename.
-      If fsuffix is not supplied, creates an R2Data object containing the data, and returns that.
-    '''
-    (dest_ip_str, dest_port, _, _) = get_udp_config(dsp_name)
-    if fsuffix == None:
-        if log:
-            print ["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--stdout"]
-        p = subprocess.Popen(["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--stdout"], stdout=subprocess.PIPE)
-        data = p.stdout.read()
-        rd = r2.R2Data(content=data, fs=fs, fr=fr, log=log, twos=twos)
-        return rd
-    else:
-        if log:
-            print ["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--file", fsuffix]
-        p = subprocess.Popen(["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--file", fsuffix], stdout=subprocess.PIPE)
-        fname = p.stdout.read()
-        return fname.strip()
-    
