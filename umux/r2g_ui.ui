@@ -346,8 +346,8 @@
             <rect>
              <x>0</x>
              <y>0</y>
-             <width>829</width>
-             <height>210</height>
+             <width>826</width>
+             <height>242</height>
             </rect>
            </property>
            <layout class="QGridLayout" name="gridLayout_2">
@@ -654,9 +654,9 @@ Ratio</string>
        <widget class="QPushButton" name="pb_firmware_powerup">
         <property name="geometry">
          <rect>
-          <x>500</x>
+          <x>400</x>
           <y>240</y>
-          <width>91</width>
+          <width>191</width>
           <height>31</height>
          </rect>
         </property>
@@ -825,19 +825,6 @@ Ratio</string>
         </property>
         <property name="value">
          <double>50.000000000000000</double>
-        </property>
-       </widget>
-       <widget class="QPushButton" name="pb_firmware_program">
-        <property name="geometry">
-         <rect>
-          <x>400</x>
-          <y>240</y>
-          <width>91</width>
-          <height>31</height>
-         </rect>
-        </property>
-        <property name="text">
-         <string>Program</string>
         </property>
        </widget>
        <widget class="QCheckBox" name="cb_centering_active_only">
@@ -1832,7 +1819,7 @@ Ratio</string>
      <x>0</x>
      <y>0</y>
      <width>886</width>
-     <height>27</height>
+     <height>19</height>
     </rect>
    </property>
    <widget class="QMenu" name="menuFile">

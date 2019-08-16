@@ -429,7 +429,6 @@ class R2Gui(QMainWindow):
             bof_files = fpga.listbof()
             self.ui.cb_firmware.insertItems(0, bof_files)
             self.ui.pb_firmware_powerup.clicked.connect(self.power_up)
-            self.ui.pb_firmware_program.clicked.connect(self.program)
         except RuntimeError as e:
             self.log_error(e)
         self.ui.pb_demod_update.clicked.connect(self.update_demod)
@@ -1133,13 +1132,6 @@ class R2Gui(QMainWindow):
                                self.ui.sb_demod_blank_start.value(),
                                self.ui.sb_demod_blank_stop.value(),
                                self.ui.sb_demod_mix_freq.value())
-
-    def program(self):
-        fpga = dsp_interface.get_fpga(self.dsp_name)
-        fpga.progdev(self.ui.cb_firmware.currentText())
-        self.reload_reg()
-        if self.get_fw_type() == dsp_interface.FW_128_CHAN:
-            self.reload_bram()
 
     def take_data(self):
         # What to do depends on data mode
