@@ -100,8 +100,10 @@ class R2Gui(QMainWindow):
 
     def init_dsp(self):
         fw_type = self.get_fw_type()
+        
+        self.dsp = dsp_interface.get_dsp(self.dsp_name, fw_type)
+        
         if fw_type == dsp_interface.FW_128_CHAN:
-            self.dsp = dsp_interface.R2_128Channel(self.dsp_name)
             self.ui.pb_reload_all.setEnabled(False)
             self.ui.pb_reload_bram.setEnabled(True)
             self.ui.tab_bram.setEnabled(True)
@@ -114,14 +116,7 @@ class R2Gui(QMainWindow):
             self.ui.cb_channels.setEnabled(False)
             self.ui.sb_fres_factor.setEnabled(True)
             self.ui.sb_fres_factor.setValue(0)
-
-        elif fw_type == dsp_interface.FW_32_CHAN or fw_type == dsp_interface.FW_16_CHAN or fw_type == dsp_interface.FW_AC_BIAS:
-            if fw_type == dsp_interface.FW_32_CHAN:
-                self.dsp = dsp_interface.R2_32Channel(self.dsp_name)
-            elif fw_type == dsp_interface.FW_16_CHAN:
-                self.dsp = dsp_interface.R2_16Channel(self.dsp_name)
-            else:
-                self.dsp = dsp_interface.R2_ACBias(self.dsp_name)
+        elif fw_type == dsp_interface.FW_32_CHAN or fw_type == dsp_interface.FW_16_CHAN or fw_type == dsp_interface.FW_16_CHAN_FULL or fw_type == dsp_interface.FW_AC_BIAS:
             self.ui.rb_tones_dds.setChecked(True)
             self.ui.pb_reload_all.setEnabled(True)
             self.ui.pb_reload_bram.setEnabled(False)
@@ -135,7 +130,6 @@ class R2Gui(QMainWindow):
             self.ui.cb_channels.setEnabled(True)
             self.ui.sb_fres_factor.setEnabled(True)
             self.ui.sb_fres_factor.setValue(0)
-
         else:
             raise Exception("Unknown DSP Interface")
 
@@ -890,7 +884,7 @@ class R2Gui(QMainWindow):
             fs = 2e6
         elif self.get_fw_type() == dsp_interface.FW_32_CHAN:
             fs = 4e6
-        elif self.get_fw_type() == dsp_interface.FW_16_CHAN:
+        elif self.get_fw_type() == dsp_interface.FW_16_CHAN or self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL:
             fs = 8e6
         elif self.get_fw_type() == dsp_interface.FW_AC_BIAS:
             if data_mode == 3:
@@ -1168,7 +1162,7 @@ class R2Gui(QMainWindow):
                 fs = 256e6
             else:
                 raise Exception('Unknown data mode: %d' % data_mode)
-        elif self.get_fw_type() == dsp_interface.FW_16_CHAN:
+        elif self.get_fw_type() == dsp_interface.FW_16_CHAN or self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL:
             if data_mode == 0: # FRDM
                 fs = 8e6
                 frdm_bits = 29

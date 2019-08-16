@@ -2,7 +2,7 @@
 
 # Form implementation generated from reading ui file 'r2g_ui.ui'
 #
-# Created: Fri Aug 16 11:19:20 2019
+# Created: Fri Aug 16 14:33:35 2019
 #      by: PyQt4 UI code generator 4.10.4
 #
 # WARNING! All changes made in this file will be lost!
@@ -824,7 +824,7 @@ class Ui_MainWindow(object):
         self.pb_set_centers1.setToolTip(_translate("MainWindow", "<html><head/><body><p>For PFB firmware, behavior depends on whether QDR or DDS is selected on &quot;Tones&quot; tab. With DDS selected, sets centers for the channel that is currently being streamed. With QDR selected, sets centers for all enabled channels. Note that this requires acquiring data for each of the enabled channels, so takes longer.</p></body></html>", None))
         self.pb_set_centers1.setText(_translate("MainWindow", "Set Centers", None))
         self.label_18.setText(_translate("MainWindow", "Firmware:", None))
-        self.pb_firmware_powerup.setText(_translate("MainWindow", "Power Up", None))
+        self.pb_firmware_powerup.setText(_translate("MainWindow", "Program and Initialize", None))
         self.groupBox.setTitle(_translate("MainWindow", "Demod Parameters", None))
         self.label_20.setText(_translate("MainWindow", "Mix Frequency (Hz):", None))
         self.label_21.setText(_translate("MainWindow", "Blanking Start:", None))

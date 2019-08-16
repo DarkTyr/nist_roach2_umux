@@ -22,10 +22,11 @@ FW_UNKNOWN = 0
 FW_128_CHAN = 1
 FW_32_CHAN = 2
 FW_16_CHAN = 3
-FW_AC_BIAS = 4
+FW_16_CHAN_FULL = 4
+FW_AC_BIAS = 5
 
-FW_TYPES = [FW_UNKNOWN, FW_128_CHAN, FW_32_CHAN, FW_16_CHAN, FW_AC_BIAS]
-FW_DESCS = ['', '128 Channel', '32 Channel', '16 Channel', 'AC Bias']
+FW_TYPES = [FW_UNKNOWN, FW_128_CHAN, FW_32_CHAN, FW_16_CHAN, FW_16_CHAN_FULL, FW_AC_BIAS]
+FW_DESCS = ['', '128 Channel', '32 Channel', '16 Channel', '16 Channel Full Bandwidth', 'AC Bias']
 
 def read_firmware_type(dsp_name):
     '''Try to figure out what type of firmware is running on the roach.'''
@@ -46,7 +47,10 @@ def read_firmware_type(dsp_name):
 
     try:
         fpga.read_int('DDC_chan15_k')
-        return FW_16_CHAN
+        if fpga.read_int('firmware_version_major') == 11:
+            return FW_16_CHAN_FULL
+        else:
+            return FW_16_CHAN
     except:
         pass
 
@@ -59,14 +63,17 @@ def read_firmware_type(dsp_name):
     return FW_UNKNOWN
 
 
-def get_dsp(dsp_name):
-    fw_type = read_firmware_type(dsp_name)
+def get_dsp(dsp_name, fw_type=None):
+    if fw_type is None:
+        fw_type = read_firmware_type(dsp_name)
     if fw_type == FW_128_CHAN:
         return R2_128Channel(dsp_name)
     elif fw_type == FW_32_CHAN:
         return R2_32Channel(dsp_name)
     elif fw_type == FW_16_CHAN:
         return R2_16Channel(dsp_name)
+    elif fw_type == FW_16_CHAN_FULL:
+        return R2_16Channel_Full(dsp_name)
     elif fw_type == FW_AC_BIAS:
         return R2_ACBias(dsp_name)
     else:
@@ -337,6 +344,11 @@ class R2_16Channel(R2_32Channel):
         self.fpga.write_int('acc_blanking_start', 32*blanking_start)
         self.fpga.write_int('acc_blanking_stop', 32*blanking_stop)
         self.box.progFRMix(mix_frequency)
+
+
+class R2_16Channel_Full(R2_16Channel):
+    def __init__(self, dsp_name):
+        super(R2_16Channel_Full, self).__init__(dsp_name)
 
 
 class R2_ACBias(R2_32Channel):
