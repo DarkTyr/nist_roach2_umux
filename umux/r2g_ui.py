@@ -2,7 +2,7 @@
 
 # Form implementation generated from reading ui file 'r2g_ui.ui'
 #
-# Created: Wed Nov  1 16:20:25 2017
+# Created: Wed Aug 21 11:48:38 2019
 #      by: PyQt4 UI code generator 4.10.4
 #
 # WARNING! All changes made in this file will be lost!
@@ -365,7 +365,7 @@ class Ui_MainWindow(object):
         self.sb_flux_ramp_freq = QtGui.QDoubleSpinBox(self.tab_3)
         self.sb_flux_ramp_freq.setGeometry(QtCore.QRect(140, 290, 111, 27))
         self.sb_flux_ramp_freq.setDecimals(10)
-        self.sb_flux_ramp_freq.setMaximum(100000.0)
+        self.sb_flux_ramp_freq.setMaximum(10000.0)
         self.sb_flux_ramp_freq.setProperty("value", 50.0)
         self.sb_flux_ramp_freq.setObjectName(_fromUtf8("sb_flux_ramp_freq"))
         self.pb_firmware_program = QtGui.QPushButton(self.tab_3)
@@ -736,8 +736,8 @@ class Ui_MainWindow(object):
         self.label_50.setObjectName(_fromUtf8("label_50"))
         self.gridLayout_8.addWidget(self.label_50, 2, 0, 1, 1)
         self.sb_survey_power = QtGui.QSpinBox(self.groupBox_5)
-        self.sb_survey_power.setMinimum(-20)
-        self.sb_survey_power.setMaximum(0)
+        self.sb_survey_power.setMinimum(-60)
+        self.sb_survey_power.setMaximum(-20)
         self.sb_survey_power.setProperty("value", -33)
         self.sb_survey_power.setObjectName(_fromUtf8("sb_survey_power"))
         self.gridLayout_8.addWidget(self.sb_survey_power, 2, 1, 1, 1)
