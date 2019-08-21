@@ -2,7 +2,7 @@
 
 # Form implementation generated from reading ui file 'r2g_ui.ui'
 #
-# Created: Wed Aug 21 11:48:38 2019
+# Created: Wed Aug 21 11:55:10 2019
 #      by: PyQt4 UI code generator 4.10.4
 #
 # WARNING! All changes made in this file will be lost!
@@ -180,7 +180,7 @@ class Ui_MainWindow(object):
         self.sa_tones.setWidgetResizable(True)
         self.sa_tones.setObjectName(_fromUtf8("sa_tones"))
         self.sa_tones_widget = QtGui.QWidget()
-        self.sa_tones_widget.setGeometry(QtCore.QRect(0, 0, 829, 210))
+        self.sa_tones_widget.setGeometry(QtCore.QRect(0, 0, 826, 242))
         self.sa_tones_widget.setObjectName(_fromUtf8("sa_tones_widget"))
         self.gridLayout_2 = QtGui.QGridLayout(self.sa_tones_widget)
         self.gridLayout_2.setObjectName(_fromUtf8("gridLayout_2"))
@@ -309,7 +309,7 @@ class Ui_MainWindow(object):
         self.cb_firmware.setGeometry(QtCore.QRect(110, 240, 281, 27))
         self.cb_firmware.setObjectName(_fromUtf8("cb_firmware"))
         self.pb_firmware_powerup = QtGui.QPushButton(self.tab_3)
-        self.pb_firmware_powerup.setGeometry(QtCore.QRect(500, 240, 91, 31))
+        self.pb_firmware_powerup.setGeometry(QtCore.QRect(400, 240, 191, 31))
         self.pb_firmware_powerup.setObjectName(_fromUtf8("pb_firmware_powerup"))
         self.groupBox = QtGui.QGroupBox(self.tab_3)
         self.groupBox.setGeometry(QtCore.QRect(570, 0, 271, 171))
@@ -368,9 +368,6 @@ class Ui_MainWindow(object):
         self.sb_flux_ramp_freq.setMaximum(10000.0)
         self.sb_flux_ramp_freq.setProperty("value", 50.0)
         self.sb_flux_ramp_freq.setObjectName(_fromUtf8("sb_flux_ramp_freq"))
-        self.pb_firmware_program = QtGui.QPushButton(self.tab_3)
-        self.pb_firmware_program.setGeometry(QtCore.QRect(400, 240, 91, 31))
-        self.pb_firmware_program.setObjectName(_fromUtf8("pb_firmware_program"))
         self.cb_centering_active_only = QtGui.QCheckBox(self.tab_3)
         self.cb_centering_active_only.setGeometry(QtCore.QRect(120, 120, 191, 20))
         self.cb_centering_active_only.setChecked(True)
@@ -753,7 +750,7 @@ class Ui_MainWindow(object):
         self.verticalLayout.addWidget(self.tabWidget)
         MainWindow.setCentralWidget(self.centralwidget)
         self.menubar = QtGui.QMenuBar(MainWindow)
-        self.menubar.setGeometry(QtCore.QRect(0, 0, 886, 27))
+        self.menubar.setGeometry(QtCore.QRect(0, 0, 886, 19))
         self.menubar.setObjectName(_fromUtf8("menubar"))
         self.menuFile = QtGui.QMenu(self.menubar)
         self.menuFile.setObjectName(_fromUtf8("menuFile"))
@@ -827,7 +824,7 @@ class Ui_MainWindow(object):
         self.pb_set_centers1.setToolTip(_translate("MainWindow", "<html><head/><body><p>For PFB firmware, behavior depends on whether QDR or DDS is selected on &quot;Tones&quot; tab. With DDS selected, sets centers for the channel that is currently being streamed. With QDR selected, sets centers for all enabled channels. Note that this requires acquiring data for each of the enabled channels, so takes longer.</p></body></html>", None))
         self.pb_set_centers1.setText(_translate("MainWindow", "Set Centers", None))
         self.label_18.setText(_translate("MainWindow", "Firmware:", None))
-        self.pb_firmware_powerup.setText(_translate("MainWindow", "Power Up", None))
+        self.pb_firmware_powerup.setText(_translate("MainWindow", "Program and Initialize", None))
         self.groupBox.setTitle(_translate("MainWindow", "Demod Parameters", None))
         self.label_20.setText(_translate("MainWindow", "Mix Frequency (Hz):", None))
         self.label_21.setText(_translate("MainWindow", "Blanking Start:", None))
@@ -836,7 +833,6 @@ class Ui_MainWindow(object):
         self.pb_update_plots1.setText(_translate("MainWindow", "Update Plots", None))
         self.label_23.setText(_translate("MainWindow", "Lag:", None))
         self.label_24.setText(_translate("MainWindow", "Flux Ramp (kHz):", None))
-        self.pb_firmware_program.setText(_translate("MainWindow", "Program", None))
         self.cb_centering_active_only.setText(_translate("MainWindow", "Active Channel(s) Only", None))
         self.label_16.setText(_translate("MainWindow", "Centering:", None))
         self.rb_centering_on.setText(_translate("MainWindow", "On", None))
