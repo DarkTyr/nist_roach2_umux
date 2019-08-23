@@ -164,12 +164,6 @@ class R2_32Channel(object):
     def read_number_of_channels(self):
         return 32
 
-    def read_number_of_channels_streamed(self):
-        return read_number_of_channels()
-
-    def read_max_streamed_channel(self):
-        return read_number_of_channels()
-
     def read_channel(self, channel):
         # register names
         str_reg_k = 'DDC_chan' + str(channel) + '_k'
@@ -179,7 +173,6 @@ class R2_32Channel(object):
         str_reg_dac_Q = 'DDC_chan' + str(channel) + '_pof_dac_Q'
         str_reg_ddc_I = 'DDC_chan' + str(channel) + '_pof_ddc_I'
         str_reg_ddc_Q = 'DDC_chan' + str(channel) + '_pof_ddc_Q'
-        str_reg_valid = 'DDC_chan' + str(channel) + '_valid_ddc_dds'
 
         # Amplitude
         amp = self.fpga.read_int(str_reg_k) / float(2**15 -1)
@@ -346,9 +339,320 @@ class R2_16Channel(R2_32Channel):
         self.box.progFRMix(mix_frequency)
 
 
-class R2_16Channel_Full(R2_16Channel):
+class R2_16Channel_Full(object):
     def __init__(self, dsp_name):
-        super(R2_16Channel_Full, self).__init__(dsp_name)
+        self.dsp_name = dsp_name
+        self.fpga = get_fpga(self.dsp_name)
+        self._const_sampleRate = 256.0  # Msps
+        self._const_dac_dds_bitwidth = 24
+
+    def read_number_of_channels(self):
+        return 16
+
+    def read_channel(self, channel):
+        # register names
+        str_reg_k = 'DDC_chan' + str(channel) + '_k'
+        str_reg_pinc0 = 'DDC_chan' + str(channel) + '_pinc_dac'
+        str_reg_pinc1 = 'DDC_chan' + str(channel) + '_dds_ddc_pinc'
+        str_reg_dac_I = 'DDC_chan' + str(channel) + '_pof_dac_I'
+        str_reg_dac_Q = 'DDC_chan' + str(channel) + '_pof_dac_Q'
+        str_reg_ddc_I = 'DDC_chan' + str(channel) + '_pof_ddc_I'
+        str_reg_ddc_Q = 'DDC_chan' + str(channel) + '_pof_ddc_Q'
+
+        # Amplitude
+        amp = self.fpga.read_int(str_reg_k) / float(2**15 -1)
+
+        # frequencies
+        freq_conv = self._const_sampleRate / 2.0**self._const_dac_dds_bitwidth
+        freq_up   = self.fpga.read_int(str_reg_pinc0) * freq_conv 
+        freq_down = self.fpga.read_int(str_reg_pinc1) * freq_conv
+        print(str_reg_pinc0, self.fpga.read_int(str_reg_pinc0), self._const_sampleRate, self._const_dac_dds_bitwidth, freq_conv)
+
+        # phase angles
+        phase_conv = 360.0 / 2.0**self._const_dac_dds_bitwidth
+        up_phase_I   = self.fpga.read_int(str_reg_dac_I) * phase_conv
+        up_phase_Q   = self.fpga.read_int(str_reg_dac_Q) * phase_conv
+        down_phase_I = self.fpga.read_int(str_reg_ddc_I) * phase_conv
+        down_phase_Q = self.fpga.read_int(str_reg_ddc_Q) * phase_conv
+
+        return (freq_up, freq_down, amp,
+                up_phase_Q - up_phase_I, up_phase_I,
+                down_phase_Q - down_phase_I, down_phase_I)
+
+    def get_base_fres(self):
+        return 256.0e6/2.0**24
+    
+    def write_channel(self, ch_num, fres_mult, freq, amp, IQ_rat, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset):
+        # note that we ignore IQ_rat, because 32-channel firmware does not support it
+
+        print('write_channel.16.full', ch_num, freq, amp, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset, fres_mult)
+        # The GUI returns a tones frequency relative ot the LO frequency. So it can go negative
+        # This if/else is to handle the sign of a freqeuncy and turn it into a phase shift. This is needed because
+        # of how the second sample is handling the phase offset. 
+        sign = np.sign(-1*freq)
+        freq_Mhz = np.abs(freq)
+        if(sign == 1):
+            dac_theta_I = up_phase_offset
+            dac_theta_Q = up_phase_offset + up_iq_delta
+            ddc_theta_I = down_phase_offset
+            ddc_theta_Q = down_phase_offset + down_iq_delta
+        else:
+            dac_theta_I = up_phase_offset - 180.0
+            dac_theta_Q = up_phase_offset + up_iq_delta
+            ddc_theta_I = down_phase_offset
+            ddc_theta_Q = down_phase_offset + down_iq_delta
+
+        channel = ch_num
+
+        if(freq_Mhz > 256.0):  # DDS nyquist frequency
+            return -1
+        #if(freq_Mhz < 0):
+        #    return 1
+        if(dac_theta_I > 360):
+            return -1
+        if(dac_theta_Q > 360):
+            return -1
+        if(ddc_theta_I > 360):
+            return -1
+        if(ddc_theta_Q > 360):
+            return -1
+        if(dac_theta_I < -360):
+            return -1
+        if(dac_theta_Q < -360):
+            return -1
+        if(ddc_theta_I < -360):
+            return -1
+        if(ddc_theta_Q < -360):
+            return -1
+        if(channel > (16 - 1)):  # zero indexed channel count
+            return -1
+        
+        f_res = self._const_sampleRate*1.0e6/2**self._const_dac_dds_bitwidth*fres_mult
+        f_dac = f_res*np.around(freq_Mhz*1.0e6/f_res)
+
+        pinc = int(f_dac / (self._const_sampleRate*1.0e6) * 2.0**self._const_dac_dds_bitwidth)
+        poff_dac_I = int(dac_theta_I * 2**self._const_dac_dds_bitwidth / 360.0)
+        poff_dac_Q = int(dac_theta_Q * 2**self._const_dac_dds_bitwidth / 360.0)
+        poff_ddc_I = int(ddc_theta_I * 2**self._const_dac_dds_bitwidth / 360.0)
+        poff_ddc_Q = int(ddc_theta_Q * 2**self._const_dac_dds_bitwidth / 360.0)
+
+        str_reg_pinc0 = 'DDC_chan' + str(channel) + '_pinc_dac'
+        str_reg_pinc1 = 'DDC_chan' + str(channel) + '_dds_ddc_pinc'
+        str_reg_dac_I = 'DDC_chan' + str(channel) + '_pof_dac_I'
+        str_reg_dac_Q = 'DDC_chan' + str(channel) + '_pof_dac_Q'
+        str_reg_ddc_I = 'DDC_chan' + str(channel) + '_pof_ddc_I'
+        str_reg_ddc_Q = 'DDC_chan' + str(channel) + '_pof_ddc_Q'
+        str_reg_valid0 = 'DDC_ddc_valid'
+        str_reg_valid1 = 'DDC_dac_dds_valid'
+        str_reg_k = 'DDC_chan' + str(channel) + '_k'
+        k = int(((2 ** 15) - 1) * amp)
+        k = k << 16 | k
+
+        self.write_int(str_reg_pinc0, pinc)
+        self.write_int(str_reg_pinc1, pinc)
+        self.write_int(str_reg_dac_I, poff_dac_I)
+        self.write_int(str_reg_dac_Q, poff_dac_Q)
+        self.write_int(str_reg_ddc_I, poff_ddc_I)
+        self.write_int(str_reg_ddc_Q, poff_ddc_Q)
+        self.write_int(str_reg_valid0, 0)
+        self.write_int(str_reg_valid0, 1)
+        self.write_int(str_reg_valid0, 0)
+        self.write_int(str_reg_valid1, 0)
+        self.write_int(str_reg_valid1, 1)
+        self.write_int(str_reg_valid1, 0)
+        self.write_int(str_reg_k, k)
+        return 0 
+
+    def reset_tones(self):
+        self.write_int('DDC_dac_dds_valid', 0)
+        self.write_int('DDC_dac_dds_valid', 1)
+        self.write_int('DDC_dac_dds_valid', 0)
+   
+    def write_demodulation(self, blanking_start, blanking_stop, mix_frequency_hz):
+        bitwidth = 32
+        pinc = (mix_frequency_hz/1.0e6 * 2.0**bitwidth / self._const_sampleRate)
+        self.write_int('acc_blanking_start', blanking_start)
+        self.write_int('acc_blanking_stop', blanking_stop)
+        self.write_int('fr_mix_pinc0', int(pinc))
+        self.write_int('acc_acc_reset', 0)
+        self.write_int('acc_acc_reset', 1)
+        self.write_int('acc_acc_reset', 0)
+   
+    def get_data_modes(self):
+        return [
+            (0, 'Mode 0 - 4 Tone Flux Ramp Demod Output'),
+            (1, 'Mode 1 - 4 Tone Accumulator Output'),
+            (2, 'Mode 2 - 4 Tone FR LO mix'),
+            (3, 'Mode 3 - 4 Tone data R and I after arctan1'),
+            (4, 'Mode 4 - 4 Tone data R and I after DDC'),
+            (5, 'Mode 5 - raw ADC I and Q data'),]
+
+    def read_data_mode_channel(self):
+        return self.read_int('data_dm4_chan_select')
+    
+    def write_data_mode_channel(self, ch):
+        return self.write_int('data_dm4_chan_select', ch)
+
+    def write_data_mode(self, mode):
+        # 0x0005 - 16-bit signed real
+        # 0x0006 - 32-bit signed real
+        # 0x0016 - 32-bit signed complex
+        packetType = 0x00
+        packetVersion = 0x00
+        flags = 0x00
+        numChannels = 0x01
+
+        if (mode == 0): # FRDM, always all 128 channels
+            numChannels = 128
+            flags = 0x0005
+            packetVersion = 0x01
+        elif (mode == 1): # accumulator output, up to 128 channels
+            flags = 0x0016
+        elif (mode == 2): # post-pfb, up to 64 channels
+            flags = 0x0016
+        elif (mode == 3): # arctan1, up to 128 channels
+            flags = 0x0005
+        elif (mode == 4): # post bin-mix, post-fir, 1 channel only
+            # xxx should we check or report value of register indicating which channel?
+            numChannels = 1
+            flags = 0x0016
+        elif (mode == 5): # ADC co-added
+            numChannels = 2
+            flags = 0x0005
+        
+        word_len = 1 << (flags & 0x3)
+        if (flags & 0b10000):
+            bytes_per_sample = word_len * 2
+        else:
+            bytes_per_sample = word_len
+
+        max_num_bytes = 8000
+        sampPerChannel = int(max_num_bytes/bytes_per_sample/numChannels)
+        frameSize = numChannels * sampPerChannel * bytes_per_sample / 8
+        frameIncrement = sampPerChannel
+        packetFrameSettings = frameIncrement << 16 | frameSize << 0
+
+        #print bytes_per_sample, frameSize, sampPerChannel
+
+        self.write_int('data_enable', 0)
+        self.write_int('reset', 0x5)
+        self.write_int('data_mode_selector', mode)
+        self.write_int('data_packetType', packetType)
+        self.write_int('data_packetVersion', packetVersion)
+        self.write_int('data_channelCount', numChannels)
+        self.write_int('data_channelSamp', sampPerChannel)
+        self.write_int('data_flags', flags)
+        self.write_int('data_packetFrameSettings', packetFrameSettings)
+        
+        if mode == 5:
+            self.write_int('data_enable', 0)
+            self.write_int('reset', 0x1)
+            self.write_int('reset', 0x5)
+            self.write_int('data_enable', 1)
+            self.write_int('reset', 0x0)
+        else:
+            self.write_int('data_enable', 0)
+            self.write_int('reset', 0x4)
+            self.write_int('reset', 0x5)
+            self.write_int('reset', 0x1)
+            self.write_int('reset', 0x0)
+            self.write_int('data_enable', 1)
+    
+    def list_registers(self):
+        return self.fpga.listdev()
+
+    def read_centering(self):
+        return self.read_int('center_translate_enable') and self.read_int('center_rotate_enable')
+
+    def write_centering(self, val):
+        self.write_int('center_translate_enable', val)
+        self.write_int('center_rotate_enable', val)
+
+    def read_flux_ramp_freq(self):
+        return self.read_int('info_fluxramp_rate')
+
+    def write_flux_ramp_freq(self, val):
+        return self.write_int('info_fluxramp_rate', val)
+
+    def enable_roatation(self, enable):
+        pass
+
+    def read_int(self, name):
+        return self.fpga.read_int(name)
+
+    def write_int(self, name, value):
+        self.fpga.write_int(name, value)
+
+    def take_data(self, npack, fr, fs=4e6, twos=True):
+        return take_data(self.dsp_name, npack, fr, fs=fs, twos=twos)
+
+    def default_phasematrix(self):
+        return default_phasematrix(self.dsp_name)
+
+    def prog_chan_center(self, x_not, y_not, channel):
+        x0_fw = int(-x_not / 2.0**4)
+        y0_fw = int(-y_not / 2.0**4)
+        x0y0_packed = ((x0_fw & 0xFFFF) << 16) | (y0_fw & 0xFFFF)
+        self.write_int('center_translate_din', x0y0_packed)
+        self.write_int('center_translate_wr_addr', channel)
+        self.write_int('center_translate_wr_en', 0)
+        self.write_int('center_translate_wr_en', 1)
+        self.write_int('center_translate_wr_en', 0)
+
+        if (x_not == 0):
+            x_rot = 0
+        else:
+            x_rot = int(-x_not / np.sqrt(x_not**2 + y_not**2) * 2**14)
+
+        if (y_not == 0):
+            y_rot = 0
+        else:
+            y_rot = int(y_not / np.sqrt(x_not**2 + y_not**2) * 2**14)
+
+        xy_rot_packed = ((x_rot & 0xFFFF) << 16) | (y_rot & 0xFFFF)
+        self.write_int('center_rotate_din', xy_rot_packed)
+        self.write_int('center_rotate_wr_addr', channel)
+        self.write_int('center_rotate_wr_en', 0)
+        self.write_int('center_rotate_wr_en', 1)
+        self.write_int('center_rotate_wr_en', 0)
+
+    def read_demodulation(self):
+        blanking_start = self.read_int('acc_blanking_start')
+        blanking_stop = self.read_int('acc_blanking_stop')
+        bitwidth = 32
+        samplefreq = 256e6
+        pinc = self.read_int('fr_mix_pinc0')
+        freq = pinc *samplefreq / 2**bitwidth
+        return (blanking_start, blanking_stop, freq)
+
+    def read_data_mode(self):
+        return self.read_int('data_mode_selector')
+
+    def power_up(self, firmware):
+        self.fpga.progdev(firmware)
+
+        #Get the Tengbe ready'''
+        (dest_ip_str, dest_port, source_ip_str, source_port) = get_udp_config(self.dsp_name)
+        dest_ip = struct.unpack("!L", socket.inet_aton(dest_ip_str))[0]
+        source_ip = struct.unpack("!L", socket.inet_aton(source_ip_str))[0]
+        mac_base = (2 << 40) + (2 << 32)
+        self.fpga.tap_start('tap3', 'tengbe_gbe0', mac_base + source_ip, source_ip, source_port)
+        self.write_int('tengbe_dest_ip', dest_ip)
+        self.write_int('tengbe_dest_port', dest_port)
+        time.sleep(4)  # sleep for a bit so it can build the routing table
+
+        self.write_data_mode_channel(0)
+        self.write_data_mode(4)
+
+        self.write_demodulation(128, 64, 125.0e3)
+
+        # reset DAC - seems to often be required
+        self.write_int('reset', 8)
+        time.sleep(0.5)
+        self.write_int('reset', 0)
+
+    def default_calib_filename(self):
+        return default_calib_filename(self.dsp_name)
 
 
 class R2_ACBias(R2_32Channel):
@@ -368,7 +672,12 @@ class R2_ACBias(R2_32Channel):
     def power_up(self, firmware):
         self.fpga.progdev(firmware)
 
-        '''Get the Tengbe ready'''
+        #Reset the DACs for proper operation
+        self.write_int('reset_dac', 8)
+        time.sleep(0.5)
+        self.write_int('reset_dac', 0)
+
+        #Get the Tengbe ready
         (dest_ip_str, dest_port, source_ip_str, source_port) = get_udp_config(self.dsp_name)
         dest_ip = struct.unpack("!L", socket.inet_aton(dest_ip_str))[0]
         source_ip = struct.unpack("!L", socket.inet_aton(source_ip_str))[0]

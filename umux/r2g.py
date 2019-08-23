@@ -113,10 +113,7 @@ class R2Gui(QMainWindow):
             self.ui.rb_tones_qdr.setEnabled(True)
             self.ui.cb_bin_mix.setEnabled(True)
             self.ui.cb_bin_fir.setEnabled(True)
-            self.ui.cb_channels.setEnabled(False)
-            self.ui.sb_fres_factor.setEnabled(True)
-            self.ui.sb_fres_factor.setValue(0)
-        elif fw_type == dsp_interface.FW_32_CHAN or fw_type == dsp_interface.FW_16_CHAN or fw_type == dsp_interface.FW_16_CHAN_FULL or fw_type == dsp_interface.FW_AC_BIAS:
+        elif fw_type == dsp_interface.FW_32_CHAN or fw_type == dsp_interface.FW_16_CHAN or fw_type == dsp_interface.FW_AC_BIAS:
             self.ui.rb_tones_dds.setChecked(True)
             self.ui.pb_reload_all.setEnabled(True)
             self.ui.pb_reload_bram.setEnabled(False)
@@ -127,11 +124,23 @@ class R2Gui(QMainWindow):
             self.ui.rb_tones_qdr.setEnabled(False)
             self.ui.cb_bin_mix.setEnabled(False)
             self.ui.cb_bin_fir.setEnabled(False)
-            self.ui.cb_channels.setEnabled(True)
-            self.ui.sb_fres_factor.setEnabled(True)
-            self.ui.sb_fres_factor.setValue(0)
+        elif fw_type == dsp_interface.FW_16_CHAN_FULL:
+            self.ui.rb_tones_dds.setChecked(True)
+            self.ui.pb_reload_all.setEnabled(True)
+            self.ui.pb_reload_bram.setEnabled(False)
+            self.ui.tab_bram.setEnabled(False)
+            self.ui.sb_dds_channel.setEnabled(False)
+            self.ui.sb_streaming_channel.setEnabled(True)
+            self.ui.rb_tones_dds.setEnabled(False)
+            self.ui.rb_tones_qdr.setEnabled(False)
+            self.ui.cb_bin_mix.setEnabled(False)
+            self.ui.cb_bin_fir.setEnabled(False)
         else:
             raise Exception("Unknown DSP Interface")
+        
+        self.ui.cb_channels.setEnabled(True)
+        self.ui.sb_fres_factor.setEnabled(True)
+        self.ui.sb_fres_factor.setValue(0)
 
         self.init_gui_dsp_stuff()
 
@@ -221,8 +230,10 @@ class R2Gui(QMainWindow):
         self.ui.cb_plots_top_ch.setCurrentIndex(0)
         self.ui.cb_plots_bot_ch.setCurrentIndex(1)
 
-        if self.get_fw_type() == dsp_interface.FW_128_CHAN:
+        if self.get_fw_type() == dsp_interface.FW_128_CHAN or self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL:
             self.ui.sb_streaming_channel.setValue(self.dsp.read_data_mode_channel())
+        
+        if self.get_fw_type() == dsp_interface.FW_128_CHAN:
             if self.dsp.read_int('dac_select_qdr_ndds') == 1:
                 self.ui.rb_tones_qdr.setChecked(True)
             else:
@@ -240,7 +251,7 @@ class R2Gui(QMainWindow):
         self.ui.cb_channels.addItem('All')
         for k in xrange(self.num_ch):
             self.ui.cb_channels.addItem('%d' % k)
-        if self.get_fw_type() == dsp_interface.FW_128_CHAN:
+        if self.get_fw_type() == dsp_interface.FW_128_CHAN or self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL:
             self.ui.cb_channels.setCurrentIndex(self.dsp.read_data_mode_channel()+1)
         else:
             self.ui.cb_channels.currentIndexChanged.connect(self.update_plots)
@@ -328,7 +339,8 @@ class R2Gui(QMainWindow):
 
         # streaming channel number
         def streaming_channel_changed(ch):
-            if self.get_fw_type() == dsp_interface.FW_128_CHAN:
+            if self.get_fw_type() == dsp_interface.FW_128_CHAN or self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL:
+                print("sdfaslkhalshlshsldhsldhjaldsjkfhsadlfkjh")
                 self.dsp.write_data_mode_channel(ch)
                 self.ui.cb_channels.setCurrentIndex(ch+1)
         self.ui.sb_streaming_channel.valueChanged.connect(streaming_channel_changed)
@@ -421,6 +433,7 @@ class R2Gui(QMainWindow):
         try:
             fpga = dsp_interface.get_fpga(self.dsp_name)
             bof_files = fpga.listbof()
+            bof_files.sort()
             self.ui.cb_firmware.insertItems(0, bof_files)
             self.ui.pb_firmware_powerup.clicked.connect(self.power_up)
         except RuntimeError as e:
@@ -584,12 +597,12 @@ class R2Gui(QMainWindow):
             power = self.ui.sb_survey_power.value()
             naver = self.ui.sb_survey_naver.value()
 
-            #import alyE5071B
-            #vna = alyE5071B.alyE5071B(pad)
-            import alyRSzvc
-            vna = alyRSzvc.alyRSzvc(pad)
-            data = vna.measureSurvey(fi=start_freq,ff=stop_freq,fres=step_freq, power=power,mtype='S21',showplot=False,dataformat=0,savedata=False,filename=filename,ifbw=1000)
-            #data = vna.measureSurvey(fi=start_freq,ff=stop_freq,fres=step_freq, power=power, mtype='S21', displaytype='MLOG', averfact=naver, showplot=False, savedata=False, filename=filename)
+            import alyE5071B
+            vna = alyE5071B.alyE5071B(pad)
+            #import alyRSzvc
+            #vna = alyRSzvc.alyRSzvc(pad)
+            #data = vna.measureSurvey(fi=start_freq,ff=stop_freq,fres=step_freq, power=power,mtype='S21',showplot=False,dataformat=0,savedata=False,filename=filename,ifbw=1000)
+            data = vna.measureSurvey(fi=start_freq,ff=stop_freq,fres=step_freq, power=power, mtype='S21', displaytype='MLOG', averfact=naver, showplot=False, savedata=False, filename=filename)
 
             np.savetxt(filename + '.txt', data)
 
@@ -663,7 +676,7 @@ class R2Gui(QMainWindow):
                 offset = calib_offset(f_lo, f_rf - f_lo)
                 self.tone_up_phase[k].setValue(offset)
                 (amp, _) = calib_power(f_lo, f_rf - f_lo, self.ui.sb_calib_tone_power.value())
-                if self.get_fw_type() == dsp_interface.FW_128_CHAN:
+                if self.get_fw_type() == dsp_interface.FW_128_CHAN: # xxx relevant for full bw?
                     self.tone_amp[k].setValue(amp)
                 else:
                     self.tone_amp[k].setValue(amp*8.0)
@@ -870,6 +883,8 @@ class R2Gui(QMainWindow):
         # If we were called with clear=True, it is possible that the user has
         # selected a "mode 4" channel that isn't being streamed. This will lead
         # to the program hanging. Check for that condition, and alert the user.
+        #
+        # xxx this needs to be updated for the full BW formware
         if self.get_fw_type() == dsp_interface.FW_128_CHAN and data_mode == 4:
             if self.ui.rb_tones_dds.isChecked():
                 if self.ui.sb_streaming_channel.value() != self.ui.sb_dds_channel.value():
@@ -884,8 +899,10 @@ class R2Gui(QMainWindow):
             fs = 2e6
         elif self.get_fw_type() == dsp_interface.FW_32_CHAN:
             fs = 4e6
-        elif self.get_fw_type() == dsp_interface.FW_16_CHAN or self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL:
+        elif self.get_fw_type() == dsp_interface.FW_16_CHAN:
             fs = 8e6
+        elif self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL:
+            fs = 16e6
         elif self.get_fw_type() == dsp_interface.FW_AC_BIAS:
             if data_mode == 3:
                 fs = 256e6
@@ -970,6 +987,14 @@ class R2Gui(QMainWindow):
                     else:
                         ang = np.unwrap(pi*r[:,k]/2.0**13)
                     self.add_v_phi(ang=ang)
+            elif self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL:
+                for k in xrange(rd.n_chan):
+                    if self.tone_enable[k].isChecked():
+                        if data_mode == 4:
+                            ang = np.angle(r[:,k])
+                        else:   
+                            ang = np.unwrap(pi*r[:,k]/2.0**13)
+                        self.add_v_phi(ang=ang)
             else:
                 for k in xrange(rd.n_chan):
                     if self.tone_enable[k].isChecked():
@@ -1005,6 +1030,16 @@ class R2Gui(QMainWindow):
                             clear=False
                             self.dsp.prog_chan_center(k, x0[0], y0[0])
                     self.dsp.write_data_mode_channel(old_dm4_channel)
+            elif self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL:
+                old_dm4_channel = self.dsp.read_data_mode_channel()
+                clear = True
+                for k in xrange(self.num_ch):
+                    if self.tone_enable[k].isChecked() > 0:
+                        self.dsp.write_data_mode_channel(k)
+                        (x0, y0, _) = self.update_plots_with_clear(clear)
+                        clear=False
+                        self.dsp.prog_chan_center(k, x0[0], y0[0])
+                self.dsp.write_data_mode_channel(old_dm4_channel)
             else:
                 (x0, y0, _) = self.update_plots()
                 for k in xrange(self.num_ch):
@@ -1100,6 +1135,7 @@ class R2Gui(QMainWindow):
                 self.ui.sb_streaming_channel.blockSignals(True)
                 self.ui.sb_streaming_channel.setValue(self.dsp.read_data_mode_channel())
                 self.ui.sb_streaming_channel.blockSignals(False)
+            if self.get_fw_type() == dsp_interface.FW_128_CHAN or self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL:
                 self.ui.cb_channels.setCurrentIndex(self.dsp.read_data_mode_channel()+1)
             
             centering_enabled = self.dsp.read_centering()
@@ -1162,7 +1198,7 @@ class R2Gui(QMainWindow):
                 fs = 256e6
             else:
                 raise Exception('Unknown data mode: %d' % data_mode)
-        elif self.get_fw_type() == dsp_interface.FW_16_CHAN or self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL:
+        elif self.get_fw_type() == dsp_interface.FW_16_CHAN:
             if data_mode == 0: # FRDM
                 fs = 8e6
                 frdm_bits = 29
@@ -1174,6 +1210,22 @@ class R2Gui(QMainWindow):
                 fs = 8e6
             elif data_mode == 4: # after DDC
                 fs = 8e6
+            elif data_mode == 5: # co-added ADC
+                fs = 256e6
+            else:
+                raise Exception('Unknown data mode: %d' % data_mode)
+        elif self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL:
+            if data_mode == 0: # FRDM
+                fs = 16e6
+                frdm_bits = 13
+            elif data_mode == 1: # accum
+                fs = 16e6
+            elif data_mode == 2: # ???
+                fs = 16e6
+            elif data_mode == 3: # after arctan1
+                fs = 16e6
+            elif data_mode == 4: # after DDC
+                fs = 16e6
             elif data_mode == 5: # co-added ADC
                 fs = 256e6
             else:
@@ -1203,7 +1255,7 @@ class R2Gui(QMainWindow):
         num_samp = self.ui.sb_num_samples.value()
         npack = int(np.ceil(1.0 * num_samp / samp_per_packet))
         
-        if self.get_fw_type() == dsp_interface.FW_128_CHAN and data_mode == 0:
+        if (self.get_fw_type() == dsp_interface.FW_128_CHAN or self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL) and data_mode == 0:
             rd = self.dsp.take_data(npack, flux_ramp_freq, fs=fs, twos=False)
         else:
             rd = self.dsp.take_data(npack, flux_ramp_freq, fs=fs)
@@ -1265,6 +1317,9 @@ class R2Gui(QMainWindow):
         elif self.get_fw_type() == dsp_interface.FW_128_CHAN and data_mode == 4:
             update_plot(self.ui.plot_data1, rd.data[:num_samp,0], False, False, 'After Bin Mix')
             update_plot(self.ui.plot_data2, rd.data[:num_samp,0], True, False, 'After Bin Mix')
+        elif self.get_fw_type() == dsp_interface.FW_16_CHAN_FULL and data_mode == 4:
+            update_plot(self.ui.plot_data1, rd.data[:num_samp,0], False, False, 'Mode 4')
+            update_plot(self.ui.plot_data2, rd.data[:num_samp,0], True, False, 'Mode 4')
         else:
             update_plot(self.ui.plot_data1,
                         rd.data[:num_samp, self.ui.cb_plots_top_ch.currentIndex()],

@@ -240,28 +240,6 @@ class Roach2NIST:
             self.fpga.write_int('center_translate_enable', 0)
             self.fpga.write_int('center_rotate_enable', 0)
 
-    def progFRMix(self, freqHz):
-        if(freqHz > 128e6):
-            return 'The maximum frequency is 128MHz'
-
-        bitwidth = 32
-        samplefreq = 256.0e6
-
-        pinc = (freqHz * 2**bitwidth / samplefreq)
-
-        self.fpga.write_int('fr_mix_pinc0', int(pinc))
-        # self.fpga.write_int('fr_mix_config_valid', 0)
-        # self.fpga.write_int('fr_mix_config_valid', 1)
-        # self.fpga.write_int('fr_mix_config_valid', 0)
-
-    def enableCentering(self, state=True):
-        if (state):
-            self.fpga.write_int('center_translate_enable', 1)
-            self.fpga.write_int('center_rotate_enable', 1)
-        else:
-            self.fpga.write_int('center_translate_enable', 0)
-            self.fpga.write_int('center_rotate_enable', 0)
-
     def prog_chan_center(self, x_not, y_not, channel):
 
         x0_fw = int(-x_not / 2.0**4)
