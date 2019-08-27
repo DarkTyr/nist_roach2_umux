@@ -360,7 +360,7 @@ class R2_16Channel_Full(object):
         str_reg_ddc_Q = 'DDC_chan' + str(channel) + '_pof_ddc_Q'
 
         # Amplitude
-        amp = self.fpga.read_int(str_reg_k) / float(2**15 -1)
+        amp = (self.fpga.read_int(str_reg_k) & 0xffff) / float(2**15 -1)
 
         # frequencies
         freq_conv = self._const_sampleRate / 2.0**self._const_dac_dds_bitwidth
@@ -372,8 +372,39 @@ class R2_16Channel_Full(object):
         phase_conv = 360.0 / 2.0**self._const_dac_dds_bitwidth
         up_phase_I   = self.fpga.read_int(str_reg_dac_I) * phase_conv
         up_phase_Q   = self.fpga.read_int(str_reg_dac_Q) * phase_conv
-        down_phase_I = self.fpga.read_int(str_reg_ddc_I) * phase_conv
+        down_phase_I = self.fpga.read_int(str_reg_ddc_I) * phase_conv - 180.0
         down_phase_Q = self.fpga.read_int(str_reg_ddc_Q) * phase_conv
+
+        #range checks for phases
+        if(up_phase_I >= 360.0):
+            up_phase_I -= 360.0
+        elif(up_phase_I <= -360.0):
+            up_phase_I += 360.0
+        else:
+            None
+        
+        if(up_phase_Q >= 360.0):
+            up_phase_Q -= 360.0
+        elif(up_phase_Q <= -360.0):
+            up_phase_Q += 360.0
+        else:
+            None
+        
+        if(down_phase_I >= 360.0):
+            down_phase_I -= 360.0
+        elif(down_phase_I <= -360.0):
+            down_phase_I += 360.0
+        else:
+            None
+        
+        if(down_phase_Q >= 360.0):
+            up_phase_Q -= 360.0
+        elif(up_phase_Q <= -360.0):
+            up_phase_Q += 360.0
+        else:
+            None
+        
+        # TODO: apply the phase "sign" to the frequency correctly for the GUI
 
         return (freq_up, freq_down, amp,
                 up_phase_Q - up_phase_I, up_phase_I,
@@ -391,12 +422,12 @@ class R2_16Channel_Full(object):
         # of how the second sample is handling the phase offset. 
         sign = np.sign(-1*freq)
         freq_Mhz = np.abs(freq)
-        if(sign == 1):
+        if(sign == 1):  # If the sign is positive
             dac_theta_I = up_phase_offset
             dac_theta_Q = up_phase_offset + up_iq_delta
-            ddc_theta_I = down_phase_offset
+            ddc_theta_I = down_phase_offset - 180.0
             ddc_theta_Q = down_phase_offset + down_iq_delta
-        else:
+        else:   # If the sign is negative
             dac_theta_I = up_phase_offset - 180.0
             dac_theta_Q = up_phase_offset + up_iq_delta
             ddc_theta_I = down_phase_offset
@@ -481,11 +512,11 @@ class R2_16Channel_Full(object):
     def get_data_modes(self):
         return [
             (0, 'Mode 0 - 4 Tone Flux Ramp Demod Output'),
-            (1, 'Mode 1 - 4 Tone Accumulator Output'),
-            (2, 'Mode 2 - 4 Tone FR LO mix'),
-            (3, 'Mode 3 - 4 Tone data R and I after arctan1'),
-            (4, 'Mode 4 - 4 Tone data R and I after DDC'),
-            (5, 'Mode 5 - raw ADC I and Q data'),]
+            (1, 'Mode 1 - Do Not Use Accumulator Output'),
+            (2, 'Mode 2 - Do Not Use FR LO mix'),
+            (3, 'Mode 3 - All Channel after arctan1'),
+            (4, 'Mode 4 - Single Channel After DDC'),
+            (5, 'Mode 5 - raw ADC I and Q data')]
 
     def read_data_mode_channel(self):
         return self.read_int('data_dm4_chan_select')
@@ -503,7 +534,7 @@ class R2_16Channel_Full(object):
         numChannels = 0x01
 
         if (mode == 0): # FRDM, always all 128 channels
-            numChannels = 128
+            numChannels = 16
             flags = 0x0005
             packetVersion = 0x01
         elif (mode == 1): # accumulator output, up to 128 channels
@@ -572,7 +603,7 @@ class R2_16Channel_Full(object):
         return self.read_int('info_fluxramp_rate')
 
     def write_flux_ramp_freq(self, val):
-        return self.write_int('info_fluxramp_rate', val)
+        return self.write_int('info_fluxramp_rate', int(val))
 
     def enable_roatation(self, enable):
         pass
@@ -589,7 +620,8 @@ class R2_16Channel_Full(object):
     def default_phasematrix(self):
         return default_phasematrix(self.dsp_name)
 
-    def prog_chan_center(self, x_not, y_not, channel):
+    # def prog_chan_center(self, x_not, y_not, channel):
+    def prog_chan_center(self, channel, x_not, y_not):
         x0_fw = int(-x_not / 2.0**4)
         y0_fw = int(-y_not / 2.0**4)
         x0y0_packed = ((x0_fw & 0xFFFF) << 16) | (y0_fw & 0xFFFF)
@@ -650,6 +682,7 @@ class R2_16Channel_Full(object):
         self.write_int('reset', 8)
         time.sleep(0.5)
         self.write_int('reset', 0)
+        print('Initialization Complete')
 
     def default_calib_filename(self):
         return default_calib_filename(self.dsp_name)
