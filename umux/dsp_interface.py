@@ -366,7 +366,8 @@ class R2_16Channel_Full(object):
         freq_conv = self._const_sampleRate / 2.0**self._const_dac_dds_bitwidth
         freq_up   = self.fpga.read_int(str_reg_pinc0) * freq_conv 
         freq_down = self.fpga.read_int(str_reg_pinc1) * freq_conv
-        print(str_reg_pinc0, self.fpga.read_int(str_reg_pinc0), self._const_sampleRate, self._const_dac_dds_bitwidth, freq_conv)
+        # print(str_reg_pinc0, self.fpga.read_int(str_reg_pinc0), self._const_sampleRate, self._const_dac_dds_bitwidth, freq_conv)
+        print(str_reg_pinc0, self.fpga.read_int(str_reg_pinc0))
 
         # phase angles
         phase_conv = 360.0 / 2.0**self._const_dac_dds_bitwidth
@@ -374,8 +375,9 @@ class R2_16Channel_Full(object):
         up_phase_Q   = self.fpga.read_int(str_reg_dac_Q) * phase_conv
         down_phase_I = self.fpga.read_int(str_reg_ddc_I) * phase_conv - 180.0
         down_phase_Q = self.fpga.read_int(str_reg_ddc_Q) * phase_conv
-
-        #range checks for phases
+        print('phase_conv, up_phase_I, up_phase_Q, down_phase_I, down_phase_Q', 
+              phase_conv, up_phase_I, up_phase_Q, down_phase_I, down_phase_Q)
+        #range checks for phases beyond 360 degrees
         if(up_phase_I >= 360.0):
             up_phase_I -= 360.0
         elif(up_phase_I <= -360.0):
@@ -405,7 +407,7 @@ class R2_16Channel_Full(object):
             None
         
         # TODO: apply the phase "sign" to the frequency correctly for the GUI
-
+        
         return (freq_up, freq_down, amp,
                 up_phase_Q - up_phase_I, up_phase_I,
                 down_phase_Q - down_phase_I, down_phase_I)
@@ -420,18 +422,25 @@ class R2_16Channel_Full(object):
         # The GUI returns a tones frequency relative ot the LO frequency. So it can go negative
         # This if/else is to handle the sign of a freqeuncy and turn it into a phase shift. This is needed because
         # of how the second sample is handling the phase offset. 
-        sign = np.sign(-1*freq)
-        freq_Mhz = np.abs(freq)
-        if(sign == 1):  # If the sign is positive
-            dac_theta_I = up_phase_offset
-            dac_theta_Q = up_phase_offset + up_iq_delta
-            ddc_theta_I = down_phase_offset - 180.0
-            ddc_theta_Q = down_phase_offset + down_iq_delta
-        else:   # If the sign is negative
-            dac_theta_I = up_phase_offset - 180.0
-            dac_theta_Q = up_phase_offset + up_iq_delta
-            ddc_theta_I = down_phase_offset
-            ddc_theta_Q = down_phase_offset + down_iq_delta
+
+        # sign = np.sign(-1*freq)
+        # freq_Mhz = np.abs(freq)
+        # if(sign == 1):  # If the sign is positive
+        #     dac_theta_I = up_phase_offset
+        #     dac_theta_Q = up_phase_offset + up_iq_delta
+        #     ddc_theta_I = down_phase_offset - 180.0
+        #     ddc_theta_Q = down_phase_offset + down_iq_delta
+        # else:   # If the sign is negative
+        #     dac_theta_I = up_phase_offset - 180.0
+        #     dac_theta_Q = up_phase_offset + up_iq_delta
+        #     ddc_theta_I = down_phase_offset
+        #     ddc_theta_Q = down_phase_offset + down_iq_delta
+
+        freq_Mhz = -1*freq
+        dac_theta_I = up_phase_offset
+        dac_theta_Q = up_phase_offset + up_iq_delta
+        ddc_theta_I = down_phase_offset - 180.0
+        ddc_theta_Q = down_phase_offset + down_iq_delta
 
         channel = ch_num
 
@@ -476,6 +485,7 @@ class R2_16Channel_Full(object):
         str_reg_valid0 = 'DDC_ddc_valid'
         str_reg_valid1 = 'DDC_dac_dds_valid'
         str_reg_k = 'DDC_chan' + str(channel) + '_k'
+        
         k = int(((2 ** 15) - 1) * amp)
         k = k << 16 | k
 
