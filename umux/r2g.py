@@ -584,12 +584,12 @@ class R2Gui(QMainWindow):
             power = self.ui.sb_survey_power.value()
             naver = self.ui.sb_survey_naver.value()
 
-            #import alyE5071B
-            #vna = alyE5071B.alyE5071B(pad)
-            import alyRSzvc
-            vna = alyRSzvc.alyRSzvc(pad)
-            data = vna.measureSurvey(fi=start_freq,ff=stop_freq,fres=step_freq, power=power,mtype='S21',showplot=False,dataformat=0,savedata=False,filename=filename,ifbw=1000)
-            #data = vna.measureSurvey(fi=start_freq,ff=stop_freq,fres=step_freq, power=power, mtype='S21', displaytype='MLOG', averfact=naver, showplot=False, savedata=False, filename=filename)
+            import alyE5071B
+            vna = alyE5071B.alyE5071B(pad)
+            data = vna.measureSurvey(fi=start_freq,ff=stop_freq,fres=step_freq, power=power, mtype='S21', displaytype='MLOG', averfact=naver, showplot=False, savedata=False, filename=filename)
+            #import alyRSzvc
+            #vna = alyRSzvc.alyRSzvc(pad)
+            #data = vna.measureSurvey(fi=start_freq,ff=stop_freq,fres=step_freq, power=power,mtype='S21',showplot=False,dataformat=0,savedata=False,filename=filename,ifbw=1000)
 
             np.savetxt(filename + '.txt', data)
 
