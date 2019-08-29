@@ -30,6 +30,7 @@ FW_DESCS = ['', '128 Channel', '32 Channel', '16 Channel', '16 Channel Full Band
 
 def read_firmware_type(dsp_name):
     '''Try to figure out what type of firmware is running on the roach.'''
+    #TODO: Everything under the firmware_* is there for identifying firmware
     fpga = get_fpga(dsp_name)
     time.sleep(0.1)
 
@@ -39,20 +40,27 @@ def read_firmware_type(dsp_name):
     except:
         pass
 
+    # Had to move this up for now, it kept thinking 32 chan
+    # the 32 channel firmware also has a firmware_version_major
+    # that should be unique
+    try:
+        fpga.read_int('DDC_chan15_k')
+        if fpga.read_int('firmware_version_major') == 11:
+            return FW_16_CHAN_FULL
+        elif fpga.read_int('firmware_version_major') == 13:
+            return FW_16_CHAN_FULL
+        else:
+            return FW_16_CHAN
+    except:
+        pass
+
     try:
         fpga.read_int('DDC_chan31_k')
         return FW_32_CHAN
     except:
         pass
 
-    try:
-        fpga.read_int('DDC_chan15_k')
-        if fpga.read_int('firmware_version_major') == 11:
-            return FW_16_CHAN_FULL
-        else:
-            return FW_16_CHAN
-    except:
-        pass
+
 
     try:
         fpga.read_int('DDC_chan0_k')
@@ -242,7 +250,7 @@ class R2_32Channel(object):
 
     def read_data_mode(self):
         return self.fpga.read_int('data_selector')
-    
+
     def write_data_mode(self, mode):
         self.box.prog_data_packetizer(mode)
 
@@ -339,6 +347,7 @@ class R2_16Channel(R2_32Channel):
         self.box.progFRMix(mix_frequency)
 
 
+#++++++++++++++++++++++++++++++
 class R2_16Channel_Full(object):
     def __init__(self, dsp_name):
         self.dsp_name = dsp_name
@@ -375,8 +384,7 @@ class R2_16Channel_Full(object):
         up_phase_Q   = self.fpga.read_int(str_reg_dac_Q) * phase_conv
         down_phase_I = self.fpga.read_int(str_reg_ddc_I) * phase_conv - 180.0
         down_phase_Q = self.fpga.read_int(str_reg_ddc_Q) * phase_conv
-        print('phase_conv, up_phase_I, up_phase_Q, down_phase_I, down_phase_Q', 
-              phase_conv, up_phase_I, up_phase_Q, down_phase_I, down_phase_Q)
+
         #range checks for phases beyond 360 degrees
         if(up_phase_I >= 360.0):
             up_phase_I -= 360.0
@@ -406,8 +414,6 @@ class R2_16Channel_Full(object):
         else:
             None
         
-        # TODO: apply the phase "sign" to the frequency correctly for the GUI
-        
         return (freq_up, freq_down, amp,
                 up_phase_Q - up_phase_I, up_phase_I,
                 down_phase_Q - down_phase_I, down_phase_I)
@@ -416,25 +422,9 @@ class R2_16Channel_Full(object):
         return 256.0e6/2.0**24
     
     def write_channel(self, ch_num, fres_mult, freq, amp, IQ_rat, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset):
-        # note that we ignore IQ_rat, because 32-channel firmware does not support it
+        # TODO: Add support for IQ_Rat
 
         print('write_channel.16.full', ch_num, freq, amp, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset, fres_mult)
-        # The GUI returns a tones frequency relative ot the LO frequency. So it can go negative
-        # This if/else is to handle the sign of a freqeuncy and turn it into a phase shift. This is needed because
-        # of how the second sample is handling the phase offset. 
-
-        # sign = np.sign(-1*freq)
-        # freq_Mhz = np.abs(freq)
-        # if(sign == 1):  # If the sign is positive
-        #     dac_theta_I = up_phase_offset
-        #     dac_theta_Q = up_phase_offset + up_iq_delta
-        #     ddc_theta_I = down_phase_offset - 180.0
-        #     ddc_theta_Q = down_phase_offset + down_iq_delta
-        # else:   # If the sign is negative
-        #     dac_theta_I = up_phase_offset - 180.0
-        #     dac_theta_Q = up_phase_offset + up_iq_delta
-        #     ddc_theta_I = down_phase_offset
-        #     ddc_theta_Q = down_phase_offset + down_iq_delta
 
         freq_Mhz = -1*freq
         dac_theta_I = up_phase_offset
@@ -464,6 +454,7 @@ class R2_16Channel_Full(object):
             return -1
         if(ddc_theta_Q < -360):
             return -1
+        # TODO: fix channel number check
         if(channel > (16 - 1)):  # zero indexed channel count
             return -1
         
@@ -520,6 +511,7 @@ class R2_16Channel_Full(object):
         self.write_int('acc_acc_reset', 0)
    
     def get_data_modes(self):
+        # TODO: Mode 2 just will not work, way to fast for 10GBe, Remove?
         return [
             (0, 'Mode 0 - 4 Tone Flux Ramp Demod Output'),
             (1, 'Mode 1 - Do Not Use Accumulator Output'),
@@ -630,7 +622,6 @@ class R2_16Channel_Full(object):
     def default_phasematrix(self):
         return default_phasematrix(self.dsp_name)
 
-    # def prog_chan_center(self, x_not, y_not, channel):
     def prog_chan_center(self, channel, x_not, y_not):
         x0_fw = int(-x_not / 2.0**4)
         y0_fw = int(-y_not / 2.0**4)
@@ -697,6 +688,138 @@ class R2_16Channel_Full(object):
     def default_calib_filename(self):
         return default_calib_filename(self.dsp_name)
 
+
+#=====================
+class R2_32Channel_Full(R2_16Channel_Full):
+    def __init__(self, dsp_name):
+        super(R2_32Channel_Full, self).__init__(dsp_name)
+        self.const_num_channels = 32
+
+    def read_number_of_channels(self):
+        return self.const_num_channels
+
+    def write_channel(self, ch_num, fres_mult, freq, amp, IQ_rat, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset):
+        #TODO: Add Support for IQ_Rar for full bandwidth FW
+        print('write_channel.32.full', ch_num, freq, amp, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset, fres_mult)
+
+        freq_Mhz = -1*freq
+        dac_theta_I = up_phase_offset
+        dac_theta_Q = up_phase_offset + up_iq_delta
+        ddc_theta_I = down_phase_offset - 180.0
+        ddc_theta_Q = down_phase_offset + down_iq_delta
+
+        channel = ch_num
+
+        if(freq_Mhz > 256.0):  # DDS nyquist frequency
+            return -1
+        #if(freq_Mhz < 0):
+        #    return 1
+        if(dac_theta_I > 360):
+            return -1
+        if(dac_theta_Q > 360):
+            return -1
+        if(ddc_theta_I > 360):
+            return -1
+        if(ddc_theta_Q > 360):
+            return -1
+        if(dac_theta_I < -360):
+            return -1
+        if(dac_theta_Q < -360):
+            return -1
+        if(ddc_theta_I < -360):
+            return -1
+        if(ddc_theta_Q < -360):
+            return -1
+        if(channel > (32 - 1)):  # zero indexed channel count
+            return -1
+        
+        f_res = self._const_sampleRate*1.0e6/2**self._const_dac_dds_bitwidth*fres_mult
+        f_dac = f_res*np.around(freq_Mhz*1.0e6/f_res)
+
+        pinc = int(f_dac / (self._const_sampleRate*1.0e6) * 2.0**self._const_dac_dds_bitwidth)
+        poff_dac_I = int(dac_theta_I * 2**self._const_dac_dds_bitwidth / 360.0)
+        poff_dac_Q = int(dac_theta_Q * 2**self._const_dac_dds_bitwidth / 360.0)
+        poff_ddc_I = int(ddc_theta_I * 2**self._const_dac_dds_bitwidth / 360.0)
+        poff_ddc_Q = int(ddc_theta_Q * 2**self._const_dac_dds_bitwidth / 360.0)
+
+        str_reg_pinc0 = 'DDC_chan' + str(channel) + '_pinc_dac'
+        str_reg_pinc1 = 'DDC_chan' + str(channel) + '_dds_ddc_pinc'
+        str_reg_dac_I = 'DDC_chan' + str(channel) + '_pof_dac_I'
+        str_reg_dac_Q = 'DDC_chan' + str(channel) + '_pof_dac_Q'
+        str_reg_ddc_I = 'DDC_chan' + str(channel) + '_pof_ddc_I'
+        str_reg_ddc_Q = 'DDC_chan' + str(channel) + '_pof_ddc_Q'
+        str_reg_valid0 = 'DDC_ddc_valid'
+        str_reg_valid1 = 'DDC_dac_dds_valid'
+        str_reg_k = 'DDC_chan' + str(channel) + '_k'
+        
+        k = int(((2 ** 15) - 1) * amp)
+        k = k << 16 | k
+
+        self.write_int(str_reg_pinc0, pinc)
+        self.write_int(str_reg_pinc1, pinc)
+        self.write_int(str_reg_dac_I, poff_dac_I)
+        self.write_int(str_reg_dac_Q, poff_dac_Q)
+        self.write_int(str_reg_ddc_I, poff_ddc_I)
+        self.write_int(str_reg_ddc_Q, poff_ddc_Q)
+        self.write_int(str_reg_valid0, 0)
+        self.write_int(str_reg_valid0, 1)
+        self.write_int(str_reg_valid0, 0)
+        self.write_int(str_reg_valid1, 0)
+        self.write_int(str_reg_valid1, 1)
+        self.write_int(str_reg_valid1, 0)
+        self.write_int(str_reg_k, k)
+        return 0
+
+    def prog_chan_center(self, channel, x_not, y_not):
+        x0_fw = int(-x_not / 2.0**4)
+        y0_fw = int(-y_not / 2.0**4)
+        x0y0_packed = ((x0_fw & 0xFFFF) << 16) | (y0_fw & 0xFFFF)
+
+        if (x_not == 0):
+            x_rot = 0
+        else:
+            x_rot = int(-x_not / np.sqrt(x_not**2 + y_not**2) * 2**14)
+
+        if (y_not == 0):
+            y_rot = 0
+        else:
+            y_rot = int(y_not / np.sqrt(x_not**2 + y_not**2) * 2**14)
+
+        xy_rot_packed = ((x_rot & 0xFFFF) << 16) | (y_rot & 0xFFFF)
+
+        #Channels 16 to 31 have a different block name
+        if ( channel >= self.const_num_channels/2):
+            self.write_int('center_translate1_din', x0y0_packed)
+            self.write_int('center_translate1_wr_addr', channel)
+            self.write_int('center_translate1_wr_en', 0)
+            self.write_int('center_translate1_wr_en', 1)
+            self.write_int('center_translate1_wr_en', 0)  
+            self.write_int('center_rotate1_din', xy_rot_packed)
+            self.write_int('center_rotate1_wr_addr', channel)
+            self.write_int('center_rotate1_wr_en', 0)
+            self.write_int('center_rotate1_wr_en', 1)
+            self.write_int('center_rotate1_wr_en', 0)
+        else:
+            self.write_int('center_translate_din', x0y0_packed)
+            self.write_int('center_translate_wr_addr', channel)
+            self.write_int('center_translate_wr_en', 0)
+            self.write_int('center_translate_wr_en', 1)
+            self.write_int('center_translate_wr_en', 0)  
+            self.write_int('center_rotate_din', xy_rot_packed)
+            self.write_int('center_rotate_wr_addr', channel)
+            self.write_int('center_rotate_wr_en', 0)
+            self.write_int('center_rotate_wr_en', 1)
+            self.write_int('center_rotate_wr_en', 0)
+
+    def get_data_modes(self):
+        # TODO: Mode 1, 2, 3 Either wont work or not what expected, remove?
+        return [
+            (0, 'Mode 0 - 4 Tone Flux Ramp Demod Output'),
+            (1, 'Mode 1 - Do Not Use Accumulator Output'),
+            (2, 'Mode 2 - Do Not Use FR LO mix'),
+            (3, 'Mode 3 - All Channel after arctan1'),
+            (4, 'Mode 4 - Single Channel After DDC'),
+            (5, 'Mode 5 - raw ADC I and Q data')]
 
 class R2_ACBias(R2_32Channel):
     def __init__(self, dsp_name):
