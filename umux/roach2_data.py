@@ -44,6 +44,8 @@ def fit_circle_taubin(X, Y):
     A = [A ; -Zmean*A(1)];
     Par = [-(A(2:3))'/A(1)/2+centroid , sqrt(A(2)*A(2)+A(3)*A(3)-4*A(1)*A(4))/abs(A(1))/2];
     '''
+    if np.all(X == 0) and np.all(Y == 0):
+        return (0, 0, 0)
     n = len(X)
     Xcent = np.mean(X)
     Ycent = np.mean(Y)
