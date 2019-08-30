@@ -21,12 +21,19 @@ import roach2_32chan
 FW_UNKNOWN = 0
 FW_128_CHAN = 1
 FW_32_CHAN = 2
-FW_16_CHAN = 3
-FW_16_CHAN_FULL = 4
-FW_AC_BIAS = 5
+FW_32_CHAN_FULL = 3
+FW_16_CHAN = 4
+FW_16_CHAN_FULL = 5
+FW_AC_BIAS = 6
 
-FW_TYPES = [FW_UNKNOWN, FW_128_CHAN, FW_32_CHAN, FW_16_CHAN, FW_16_CHAN_FULL, FW_AC_BIAS]
-FW_DESCS = ['', '128 Channel', '32 Channel', '16 Channel', '16 Channel Full Bandwidth', 'AC Bias']
+FW_TYPES = [FW_UNKNOWN, FW_128_CHAN, FW_32_CHAN, FW_32_CHAN_FULL, FW_16_CHAN, FW_16_CHAN_FULL, FW_AC_BIAS]
+FW_DESCS = ['',
+            '128 Channel',
+            '32 Channel',
+            '32 Channel Full Bandwidth',
+            '16 Channel',
+            '16 Channel Full Bandwidth',
+            'AC Bias']
 
 def read_firmware_type(dsp_name):
     '''Try to figure out what type of firmware is running on the roach.'''
@@ -35,22 +42,17 @@ def read_firmware_type(dsp_name):
     time.sleep(0.1)
 
     try:
-        fpga.read_int('bin_mix_enable')
-        return FW_128_CHAN
+        ver = fpga.read_int('firmware_version_major')
+        if ver == 11:
+            return FW_16_CHAN_FULL
+        elif ver == 13:
+            return FW_32_CHAN_FULL
     except:
         pass
-
-    # Had to move this up for now, it kept thinking 32 chan
-    # the 32 channel firmware also has a firmware_version_major
-    # that should be unique
+    
     try:
-        fpga.read_int('DDC_chan15_k')
-        if fpga.read_int('firmware_version_major') == 11:
-            return FW_16_CHAN_FULL
-        elif fpga.read_int('firmware_version_major') == 13:
-            return FW_16_CHAN_FULL
-        else:
-            return FW_16_CHAN
+        fpga.read_int('bin_mix_enable')
+        return FW_128_CHAN
     except:
         pass
 
@@ -60,7 +62,11 @@ def read_firmware_type(dsp_name):
     except:
         pass
 
-
+    try:
+        fpga.read_int('DDC_chan15_k')
+        return FW_16_CHAN
+    except:
+        pass
 
     try:
         fpga.read_int('DDC_chan0_k')
@@ -78,6 +84,8 @@ def get_dsp(dsp_name, fw_type=None):
         return R2_128Channel(dsp_name)
     elif fw_type == FW_32_CHAN:
         return R2_32Channel(dsp_name)
+    elif fw_type == FW_32_CHAN_FULL:
+        return R2_32Channel_Full(dsp_name)
     elif fw_type == FW_16_CHAN:
         return R2_16Channel(dsp_name)
     elif fw_type == FW_16_CHAN_FULL:
