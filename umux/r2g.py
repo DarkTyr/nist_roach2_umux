@@ -1105,7 +1105,7 @@ class R2Gui(QMainWindow):
             self.ui.cb_data_mode.blockSignals(False)
             if self.get_fw_type() in [dsp_interface.FW_128_CHAN, dsp_interface.FW_16_CHAN_FULL, dsp_interface.FW_32_CHAN_FULL ]:
                 self.ui.sb_streaming_channel.blockSignals(True)
-                self.ui.sb_streaming_channel.setMaximum(self.dsp.read_number_of_channels())
+                self.ui.sb_streaming_channel.setMaximum(self.dsp.read_number_of_channels()-1)
                 self.ui.sb_streaming_channel.setValue(self.dsp.read_data_mode_channel())
                 self.ui.sb_streaming_channel.blockSignals(False)
                 self.ui.cb_channels.setCurrentIndex(self.dsp.read_data_mode_channel()+1)
