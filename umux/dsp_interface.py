@@ -370,7 +370,7 @@ class R2_16Channel_Full(object):
         # register names
         str_reg_k = 'DDC_chan' + str(channel) + '_k'
         str_reg_pinc0 = 'DDC_chan' + str(channel) + '_pinc_dac'
-        str_reg_pinc1 = 'DDC_chan' + str(channel) + '_dds_ddc_pinc'
+        str_reg_pinc1 = 'DDC_chan' + str(channel) + '_pinc'
         str_reg_dac_I = 'DDC_chan' + str(channel) + '_pof_dac_I'
         str_reg_dac_Q = 'DDC_chan' + str(channel) + '_pof_dac_Q'
         str_reg_ddc_I = 'DDC_chan' + str(channel) + '_pof_ddc_I'
@@ -475,8 +475,8 @@ class R2_16Channel_Full(object):
         poff_ddc_I = int(ddc_theta_I * 2**self._const_dac_dds_bitwidth / 360.0)
         poff_ddc_Q = int(ddc_theta_Q * 2**self._const_dac_dds_bitwidth / 360.0)
 
-        str_reg_pinc0 = 'DDC_chan' + str(channel) + '_pinc_dac'
-        str_reg_pinc1 = 'DDC_chan' + str(channel) + '_dds_ddc_pinc'
+        str_reg_pinc0 = 'DDC_chan' + str(channel) + '_pinc'
+        # str_reg_pinc1 = 'DDC_chan' + str(channel) + '_dds_ddc_pinc'
         str_reg_dac_I = 'DDC_chan' + str(channel) + '_pof_dac_I'
         str_reg_dac_Q = 'DDC_chan' + str(channel) + '_pof_dac_Q'
         str_reg_ddc_I = 'DDC_chan' + str(channel) + '_pof_ddc_I'
@@ -489,7 +489,7 @@ class R2_16Channel_Full(object):
         k = k << 16 | k
 
         self.write_int(str_reg_pinc0, pinc)
-        self.write_int(str_reg_pinc1, pinc)
+        # self.write_int(str_reg_pinc1, pinc)
         self.write_int(str_reg_dac_I, poff_dac_I)
         self.write_int(str_reg_dac_Q, poff_dac_Q)
         self.write_int(str_reg_ddc_I, poff_ddc_I)
@@ -796,7 +796,7 @@ class R2_32Channel_Full(R2_16Channel_Full):
         xy_rot_packed = ((x_rot & 0xFFFF) << 16) | (y_rot & 0xFFFF)
 
         #Channels 16 to 31 have a different block name
-        if ( channel >= self.const_num_channels/2):
+        if (channel >= self.const_num_channels/2):
             self.write_int('center_translate1_din', x0y0_packed)
             self.write_int('center_translate1_wr_addr', channel)
             self.write_int('center_translate1_wr_en', 0)
@@ -828,6 +828,72 @@ class R2_32Channel_Full(R2_16Channel_Full):
             (3, 'Mode 3 - All Channel after arctan1'),
             (4, 'Mode 4 - Single Channel After DDC'),
             (5, 'Mode 5 - raw ADC I and Q data')]
+            
+    def write_data_mode(self, mode):
+        # 0x0005 - 16-bit signed real
+        # 0x0006 - 32-bit signed real
+        # 0x0016 - 32-bit signed complex
+        packetType = 0x00
+        packetVersion = 0x00
+        flags = 0x00
+        numChannels = 0x01
+
+        if (mode == 0): # FRDM, always all 128 channels
+            numChannels = 32
+            flags = 0x0005
+            packetVersion = 0x01
+        elif (mode == 1): # accumulator output, up to 128 channels
+            flags = 0x0016
+        elif (mode == 2): # post-pfb, up to 64 channels
+            flags = 0x0016
+        elif (mode == 3): # arctan1, up to 128 channels
+            flags = 0x0005
+        elif (mode == 4): # post bin-mix, post-fir, 1 channel only
+            # xxx should we check or report value of register indicating which channel?
+            numChannels = 1
+            flags = 0x0016
+        elif (mode == 5): # ADC co-added
+            numChannels = 2
+            flags = 0x0005
+        
+        word_len = 1 << (flags & 0x3)
+        if (flags & 0b10000):
+            bytes_per_sample = word_len * 2
+        else:
+            bytes_per_sample = word_len
+
+        max_num_bytes = 8000
+        sampPerChannel = int(max_num_bytes/bytes_per_sample/numChannels)
+        frameSize = numChannels * sampPerChannel * bytes_per_sample / 8
+        frameIncrement = sampPerChannel
+        packetFrameSettings = frameIncrement << 16 | frameSize << 0
+
+        #print bytes_per_sample, frameSize, sampPerChannel
+
+        self.write_int('data_enable', 0)
+        self.write_int('reset', 0x5)
+        self.write_int('data_mode_selector', mode)
+        self.write_int('data_packetType', packetType)
+        self.write_int('data_packetVersion', packetVersion)
+        self.write_int('data_channelCount', numChannels)
+        self.write_int('data_channelSamp', sampPerChannel)
+        self.write_int('data_flags', flags)
+        self.write_int('data_packetFrameSettings', packetFrameSettings)
+        
+        if mode == 5:
+            self.write_int('data_enable', 0)
+            self.write_int('reset', 0x1)
+            self.write_int('reset', 0x5)
+            self.write_int('data_enable', 1)
+            self.write_int('reset', 0x0)
+        else:
+            self.write_int('data_enable', 0)
+            self.write_int('reset', 0x4)
+            self.write_int('reset', 0x5)
+            self.write_int('reset', 0x1)
+            self.write_int('reset', 0x0)
+            self.write_int('data_enable', 1)
+
 
 class R2_ACBias(R2_32Channel):
     def __init__(self, dsp_name):
