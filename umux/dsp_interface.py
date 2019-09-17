@@ -154,14 +154,14 @@ def take_data(dsp_name, npack, fr, fs=8e6, fsuffix=None, log=False, twos=True):
     (dest_ip_str, dest_port, _, _) = get_udp_config(dsp_name)
     if fsuffix == None:
         if log:
-            print ["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--stdout"]
+            print(["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--stdout"])
         p = subprocess.Popen(["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--stdout"], stdout=subprocess.PIPE)
         data = p.stdout.read()
         rd = r2.R2Data(content=data, fs=fs, fr=fr, log=log, twos=twos)
         return rd
     else:
         if log:
-            print ["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--file", fsuffix]
+            print(["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--file", fsuffix])
         p = subprocess.Popen(["ruc", "8016", "%d" % npack, "--ip", dest_ip_str, "--port", "%d" % dest_port, "--file", fsuffix], stdout=subprocess.PIPE)
         fname = p.stdout.read()
         return fname.strip()
@@ -197,7 +197,7 @@ class R2_32Channel(object):
         freq_conv = self._const_sampleRate / 2.0**self._const_dac_dds_bitwidth
         freq_up   = self.fpga.read_int(str_reg_pinc0) * freq_conv 
         freq_down = self.fpga.read_int(str_reg_pinc1) * freq_conv
-        print str_reg_pinc0, self.fpga.read_int(str_reg_pinc0), self._const_sampleRate, self._const_dac_dds_bitwidth, freq_conv
+        print(str_reg_pinc0, self.fpga.read_int(str_reg_pinc0), self._const_sampleRate, self._const_dac_dds_bitwidth, freq_conv)
 
         # phase angles
         phase_conv = 360.0 / 2.0**self._const_dac_dds_bitwidth
@@ -216,18 +216,18 @@ class R2_32Channel(object):
     def write_channel(self, ch_num, fres_mult, freq, amp, IQ_rat, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset):
         # note that we ignore IQ_rat, because 32-channel firmware does not support it
 
-        print 'write_channel.32', ch_num, freq, amp, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset, fres_mult
+        print('write_channel.32', ch_num, freq, amp, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset, fres_mult)
         freq_Mhz = -freq # sign here is due to the way DDSs are defined in firmware
         dac_theta_I = up_phase_offset
         dac_theta_Q = up_phase_offset + up_iq_delta
         ddc_theta_I = down_phase_offset
         ddc_theta_Q = down_phase_offset + down_iq_delta
-        #print 'post', dac_theta_I, dac_theta_Q
-        #print 'xxx', self.fpga.read_int('DDC_chan0_pof_dac_I'), self.fpga.read_int('DDC_chan0_pof_dac_Q')
+        #print('post', dac_theta_I, dac_theta_Q)
+        #print('xxx', self.fpga.read_int('DDC_chan0_pof_dac_I'), self.fpga.read_int('DDC_chan0_pof_dac_Q'))
         self.box.prog_chan_ddc(fres_mult, freq_Mhz, dac_theta_I, dac_theta_Q, ddc_theta_I, ddc_theta_Q, ch_num)
-        #print 'xxx', self.fpga.read_int('DDC_chan0_pof_dac_I'), self.fpga.read_int('DDC_chan0_pof_dac_Q')
+        #print('xxx', self.fpga.read_int('DDC_chan0_pof_dac_I'), self.fpga.read_int('DDC_chan0_pof_dac_Q'))
         self.box.prog_chan_power(amp, ch_num)
-        #print 'xxx', self.fpga.read_int('DDC_chan0_pof_dac_I'), self.fpga.read_int('DDC_chan0_pof_dac_Q')
+        #print('xxx', self.fpga.read_int('DDC_chan0_pof_dac_I'), self.fpga.read_int('DDC_chan0_pof_dac_Q'))
 
     def reset_tones(self):
         self.box.prog_dds()
@@ -324,6 +324,7 @@ class R2_32Channel(object):
         self.fpga.write_int('reset', 8)
         time.sleep(1)
         self.fpga.write_int('reset', 0)
+        print('Initialization Complete')
 
     def prog_chan_center(self, channel, x0, y0):
         self.box.prog_chan_center(x0, y0, channel)
@@ -369,7 +370,6 @@ class R2_16Channel_Full(object):
     def read_channel(self, channel):
         # register names
         str_reg_k = 'DDC_chan' + str(channel) + '_k'
-        str_reg_pinc0 = 'DDC_chan' + str(channel) + '_pinc_dac'
         str_reg_pinc1 = 'DDC_chan' + str(channel) + '_pinc'
         str_reg_dac_I = 'DDC_chan' + str(channel) + '_pof_dac_I'
         str_reg_dac_Q = 'DDC_chan' + str(channel) + '_pof_dac_Q'
@@ -377,20 +377,19 @@ class R2_16Channel_Full(object):
         str_reg_ddc_Q = 'DDC_chan' + str(channel) + '_pof_ddc_Q'
 
         # Amplitude
-        amp = (self.fpga.read_int(str_reg_k) & 0xffff) / float(2**15 -1)
-
+        amp = (self.fpga.read_int(str_reg_k) & 0xffff)/ float(2**15 -1)
         # frequencies
         freq_conv = self._const_sampleRate / 2.0**self._const_dac_dds_bitwidth
-        freq_up   = self.fpga.read_int(str_reg_pinc0) * freq_conv 
         freq_down = self.fpga.read_int(str_reg_pinc1) * freq_conv
+        freq_up = freq_down
         # print(str_reg_pinc0, self.fpga.read_int(str_reg_pinc0), self._const_sampleRate, self._const_dac_dds_bitwidth, freq_conv)
-        print(str_reg_pinc0, self.fpga.read_int(str_reg_pinc0))
+        # print(str_reg_pinc1, self.fpga.read_int(str_reg_pinc1))
 
         # phase angles
         phase_conv = 360.0 / 2.0**self._const_dac_dds_bitwidth
         up_phase_I   = self.fpga.read_int(str_reg_dac_I) * phase_conv
         up_phase_Q   = self.fpga.read_int(str_reg_dac_Q) * phase_conv
-        down_phase_I = self.fpga.read_int(str_reg_ddc_I) * phase_conv - 180.0
+        down_phase_I = self.fpga.read_int(str_reg_ddc_I) * phase_conv
         down_phase_Q = self.fpga.read_int(str_reg_ddc_Q) * phase_conv
 
         #range checks for phases beyond 360 degrees
@@ -437,7 +436,7 @@ class R2_16Channel_Full(object):
         freq_Mhz = -1*freq
         dac_theta_I = up_phase_offset
         dac_theta_Q = up_phase_offset + up_iq_delta
-        ddc_theta_I = down_phase_offset - 180.0
+        ddc_theta_I = down_phase_offset
         ddc_theta_Q = down_phase_offset + down_iq_delta
 
         channel = ch_num
@@ -476,7 +475,6 @@ class R2_16Channel_Full(object):
         poff_ddc_Q = int(ddc_theta_Q * 2**self._const_dac_dds_bitwidth / 360.0)
 
         str_reg_pinc0 = 'DDC_chan' + str(channel) + '_pinc'
-        # str_reg_pinc1 = 'DDC_chan' + str(channel) + '_dds_ddc_pinc'
         str_reg_dac_I = 'DDC_chan' + str(channel) + '_pof_dac_I'
         str_reg_dac_Q = 'DDC_chan' + str(channel) + '_pof_dac_Q'
         str_reg_ddc_I = 'DDC_chan' + str(channel) + '_pof_ddc_I'
@@ -489,7 +487,6 @@ class R2_16Channel_Full(object):
         k = k << 16 | k
 
         self.write_int(str_reg_pinc0, pinc)
-        # self.write_int(str_reg_pinc1, pinc)
         self.write_int(str_reg_dac_I, poff_dac_I)
         self.write_int(str_reg_dac_Q, poff_dac_Q)
         self.write_int(str_reg_ddc_I, poff_ddc_I)
@@ -573,7 +570,7 @@ class R2_16Channel_Full(object):
         frameIncrement = sampPerChannel
         packetFrameSettings = frameIncrement << 16 | frameSize << 0
 
-        #print bytes_per_sample, frameSize, sampPerChannel
+        #print(bytes_per_sample, frameSize, sampPerChannel)
 
         self.write_int('data_enable', 0)
         self.write_int('reset', 0x5)
@@ -713,7 +710,8 @@ class R2_32Channel_Full(R2_16Channel_Full):
         freq_Mhz = -1*freq
         dac_theta_I = up_phase_offset
         dac_theta_Q = up_phase_offset + up_iq_delta
-        ddc_theta_I = down_phase_offset - 180.0
+        ddc_theta_I = down_phase_offset
+        # ddc_theta_I = down_phase_offset - 180.0
         ddc_theta_Q = down_phase_offset + down_iq_delta
 
         channel = ch_num
@@ -750,8 +748,7 @@ class R2_32Channel_Full(R2_16Channel_Full):
         poff_ddc_I = int(ddc_theta_I * 2**self._const_dac_dds_bitwidth / 360.0)
         poff_ddc_Q = int(ddc_theta_Q * 2**self._const_dac_dds_bitwidth / 360.0)
 
-        str_reg_pinc0 = 'DDC_chan' + str(channel) + '_pinc_dac'
-        str_reg_pinc1 = 'DDC_chan' + str(channel) + '_dds_ddc_pinc'
+        str_reg_pinc0 = 'DDC_chan' + str(channel) + '_pinc'
         str_reg_dac_I = 'DDC_chan' + str(channel) + '_pof_dac_I'
         str_reg_dac_Q = 'DDC_chan' + str(channel) + '_pof_dac_Q'
         str_reg_ddc_I = 'DDC_chan' + str(channel) + '_pof_ddc_I'
@@ -764,7 +761,6 @@ class R2_32Channel_Full(R2_16Channel_Full):
         k = k << 16 | k
 
         self.write_int(str_reg_pinc0, pinc)
-        self.write_int(str_reg_pinc1, pinc)
         self.write_int(str_reg_dac_I, poff_dac_I)
         self.write_int(str_reg_dac_Q, poff_dac_Q)
         self.write_int(str_reg_ddc_I, poff_ddc_I)
@@ -795,15 +791,15 @@ class R2_32Channel_Full(R2_16Channel_Full):
 
         xy_rot_packed = ((x_rot & 0xFFFF) << 16) | (y_rot & 0xFFFF)
 
-        #Channels 16 to 31 have a different block name
+        #Channels 16 to 31 have a different centering block name
         if (channel >= self.const_num_channels/2):
             self.write_int('center_translate1_din', x0y0_packed)
-            self.write_int('center_translate1_wr_addr', channel)
+            self.write_int('center_translate1_wr_addr', channel-16)
             self.write_int('center_translate1_wr_en', 0)
             self.write_int('center_translate1_wr_en', 1)
             self.write_int('center_translate1_wr_en', 0)  
             self.write_int('center_rotate1_din', xy_rot_packed)
-            self.write_int('center_rotate1_wr_addr', channel)
+            self.write_int('center_rotate1_wr_addr', channel-16)
             self.write_int('center_rotate1_wr_en', 0)
             self.write_int('center_rotate1_wr_en', 1)
             self.write_int('center_rotate1_wr_en', 0)
@@ -825,7 +821,7 @@ class R2_32Channel_Full(R2_16Channel_Full):
             (0, 'Mode 0 - 4 Tone Flux Ramp Demod Output'),
             (1, 'Mode 1 - Do Not Use Accumulator Output'),
             (2, 'Mode 2 - Do Not Use FR LO mix'),
-            (3, 'Mode 3 - All Channel after arctan1'),
+            (3, 'Mode 3 - Do Not Use arctan0'),
             (4, 'Mode 4 - Single Channel After DDC'),
             (5, 'Mode 5 - raw ADC I and Q data')]
             
@@ -868,7 +864,7 @@ class R2_32Channel_Full(R2_16Channel_Full):
         frameIncrement = sampPerChannel
         packetFrameSettings = frameIncrement << 16 | frameSize << 0
 
-        #print bytes_per_sample, frameSize, sampPerChannel
+        #print(bytes_per_sample, frameSize, sampPerChannel)
 
         self.write_int('data_enable', 0)
         self.write_int('reset', 0x5)
@@ -929,15 +925,10 @@ class R2_ACBias(R2_32Channel):
 
         self.box.prog_data_packetizer(4)
 
-        #self.fpga.write_int('acc_channel_count', 4) # xxx needed anymore?
         self.fpga.write_int('acc_blanking_start', 158)
         self.fpga.write_int('acc_blanking_stop', 54)
         self.box.progFRMix(153728.49)
-
-        # reset DAC - seems to often be required
-        #self.fpga.write_int('reset_dac', 8)
-        #time.sleep(1)
-        #self.fpga.write_int('reset', 0)
+        print('Initialization Complete')
 
 
 class R2_128Channel(object):
@@ -960,10 +951,10 @@ class R2_128Channel(object):
 
     def write_channel(self, ch_num, fmult, freq, amp, IQ_rat, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset):
         '''This always writes the DAC/DDC DDSs'''
-        #print 'write_channel.128 parms', ch_num, freq, amp, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset
+        #print('write_channel.128 parms', ch_num, freq, amp, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset)
 
         (f_dac, f_ddc_mix, _) = self.calculate_freqs(fmult, freq)
-        #print 'tone', ch_num, f_dac, f_ddc_mix, amp
+        #print('tone', ch_num, f_dac, f_ddc_mix, amp)
 
         dac_theta_I = up_phase_offset
         dac_theta_Q = up_phase_offset + up_iq_delta
@@ -1045,7 +1036,7 @@ class R2_128Channel(object):
         for k in xrange(len(ch_num)):
             (f_dac, f_ddc_mix, _) = self.calculate_freqs(fmult, freq[k])
 
-            print 'tone', k, ch_num[k], f_dac, f_ddc_mix, amp[k], up_phase_offset[k], up_iq_delta[k], down_phase_offset[k], down_iq_delta[k]
+            print('tone', k, ch_num[k], f_dac, f_ddc_mix, amp[k], up_phase_offset[k], up_iq_delta[k], down_phase_offset[k], down_iq_delta[k])
             
             # Following lines are useful for testing
             #(f_mod, _, _) = self.calculate_freqs(1.0, 0.010*(k+1))
@@ -1079,8 +1070,8 @@ class R2_128Channel(object):
                 return v.astype('int16')
         I_clipped = len(I_dac[I_dac > 1.0]) + len(I_dac[I_dac < -1.0])
         Q_clipped = len(Q_dac[Q_dac > 1.0]) + len(Q_dac[Q_dac < -1.0])
-        print 'num clipped I %d (%f %%) ' % (I_clipped, 100.0 * I_clipped/len(I_dac))
-        print 'num clipped Q %d (%f %%) ' % (Q_clipped, 100.0 * Q_clipped/len(Q_dac))
+        print('num clipped I %d (%f %%) ' % (I_clipped, 100.0 * I_clipped/len(I_dac)))
+        print('num clipped Q %d (%f %%) ' % (Q_clipped, 100.0 * Q_clipped/len(Q_dac)))
         
         I_dac = round(I_dac, 2**15-2)
         Q_dac = round(Q_dac, 2**15-2)
@@ -1111,19 +1102,19 @@ class R2_128Channel(object):
             # I0, I1, Q0, Q1.
             lut_packed += Q_temp1 + Q_temp0 + I_temp1 + I_temp0
 
-        print 'begin QDR0 write'
+        print('begin QDR0 write')
         self.write_int('dac_select_qdr_ndds', 1)  #Select the QDR as the DAC driver
         self.write_int('dac_qdr_enable', 0)  #Stop Reading to the QDR from the Firmware side
         self.fpga.write('qdr0_memory', lut_packed[:2**22], 0)
         self.fpga.write('qdr0_memory', lut_packed[2**22:], 2**22)
         self.write_int('dac_qdr_enable', 1)
-        print 'end QDR0 write'
+        print('end QDR0 write')
 
 
         lut_out0 = self.fpga.read('qdr0_memory', 2**22, 0)
         lut_out1 = self.fpga.read('qdr0_memory', 2**22, 2**22)
 
-        print lut_out0 == lut_packed[:2**22], lut_out1 == lut_packed[2**22:]
+        print(lut_out0 == lut_packed[:2**22], lut_out1 == lut_packed[2**22:])
 
         lut_packed = ''
         for i in range(len(I_mix)/2):
@@ -1136,7 +1127,7 @@ class R2_128Channel(object):
             # 0, 0, I, Q.
             lut_packed += Q_temp1 + I_temp1 + Q_temp0 + I_temp0
 
-        print 'begin QDR1 write'
+        print('begin QDR1 write')
         self.write_int('bin_mix_qdr_rd_en', 0)
         self.fpga.write('qdr1_memory', lut_packed[:2**22], 0)
         self.fpga.write('qdr1_memory', lut_packed[2**22:], 2**22)
@@ -1149,7 +1140,7 @@ class R2_128Channel(object):
         self.write_int('bin_mix_enable', 1)
         self.write_int('fine_fir_enable', 1)
         self.write_int('bin_mix_select_qdr_ndds', 1)
-        print 'end QDR1 write'
+        print('end QDR1 write')
 
         self.write_bram(ch_num, fmult, freq)
 
@@ -1296,7 +1287,7 @@ class R2_128Channel(object):
         frameIncrement = sampPerChannel
         packetFrameSettings = frameIncrement << 16 | frameSize << 0
 
-        #print bytes_per_sample, frameSize, sampPerChannel
+        #print(bytes_per_sample, frameSize, sampPerChannel)
 
         self.write_int('data_enable', 0)
         self.write_int('reset_tengb', 1)
@@ -1350,7 +1341,7 @@ class R2_128Channel(object):
         return self.fpga.read_int(name)
 
     def write_int(self, name, value):
-        #print 'dsp.write_int', name, value
+        #print('dsp.write_int', name, value)
         self.fpga.write_int(name, value)
 
     def take_data(self, npack, fr, fs=2e6, twos=True):
@@ -1394,6 +1385,7 @@ class R2_128Channel(object):
         self.fpga.write_int('fine_fir_enable', 1)
 
         self.write_demodulation(31, 15, 125e3)
+        print('Initialization Complete')
 
     # Copied from roach2_32channel module because slightly different than 32-channel case
     def prog_chan_center(self, channel, x_not, y_not):
