@@ -367,6 +367,12 @@ class R2_16Channel_Full(object):
     def read_number_of_channels(self):
         return 16
 
+    def read_number_of_channels_streamed(self):
+        return self.read_number_of_channels()
+
+    def read_max_streamed_channel(self):
+        return self.read_number_of_channels()
+
     def read_channel(self, channel):
         # register names
         str_reg_k = 'DDC_chan' + str(channel) + '_k'
@@ -377,13 +383,13 @@ class R2_16Channel_Full(object):
         str_reg_ddc_Q = 'DDC_chan' + str(channel) + '_pof_ddc_Q'
 
         # Amplitude
-        amp = (self.fpga.read_int(str_reg_k) & 0xffff)/ float(2**15 -1)
+        amp = (self.fpga.read_int(str_reg_k) & 0xffff) / float(2**15 -1)
+        amp_I = self.fpga.read_int(str_reg_k) & 0xFFFF
+        amp_Q
         # frequencies
         freq_conv = self._const_sampleRate / 2.0**self._const_dac_dds_bitwidth
         freq_down = self.fpga.read_int(str_reg_pinc1) * freq_conv
         freq_up = freq_down
-        # print(str_reg_pinc0, self.fpga.read_int(str_reg_pinc0), self._const_sampleRate, self._const_dac_dds_bitwidth, freq_conv)
-        # print(str_reg_pinc1, self.fpga.read_int(str_reg_pinc1))
 
         # phase angles
         phase_conv = 360.0 / 2.0**self._const_dac_dds_bitwidth
@@ -429,10 +435,6 @@ class R2_16Channel_Full(object):
         return 256.0e6/2.0**24
     
     def write_channel(self, ch_num, fres_mult, freq, amp, IQ_rat, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset):
-        # TODO: Add support for IQ_Rat
-
-        print('write_channel.16.full', ch_num, freq, amp, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset, fres_mult)
-
         freq_Mhz = -1*freq
         dac_theta_I = up_phase_offset
         dac_theta_Q = up_phase_offset + up_iq_delta
@@ -441,30 +443,40 @@ class R2_16Channel_Full(object):
 
         channel = ch_num
 
-        if(freq_Mhz > 256.0):  # DDS nyquist frequency
-            return -1
-        #if(freq_Mhz < 0):
-        #    return 1
-        if(dac_theta_I > 360):
-            return -1
-        if(dac_theta_Q > 360):
-            return -1
-        if(ddc_theta_I > 360):
-            return -1
-        if(ddc_theta_Q > 360):
-            return -1
-        if(dac_theta_I < -360):
-            return -1
-        if(dac_theta_Q < -360):
-            return -1
-        if(ddc_theta_I < -360):
-            return -1
-        if(ddc_theta_Q < -360):
-            return -1
+        # if(freq_Mhz > 256.0):  # DDS nyquist frequency
+        #     return -1
+        # #if(freq_Mhz < 0):
+        # #    return 1
+        # if(dac_theta_I > 360):
+        #     return -1
+        # if(dac_theta_Q > 360):
+        #     return -1
+        # if(ddc_theta_I > 360):
+        #     return -1
+        # if(ddc_theta_Q > 360):
+        #     return -1
+        # if(dac_theta_I < -360):
+        #     return -1
+        # if(dac_theta_Q < -360):
+        #     return -1
+        # if(ddc_theta_I < -360):
+        #     return -1
+        # if(ddc_theta_Q < -360):
+        #     return -1
         # TODO: fix channel number check
+
         if(channel > (16 - 1)):  # zero indexed channel count
             return -1
         
+        # The largest amplitude is always equal to the amp parameter. The ratio
+        # of I to Q is equal to IQ_rat
+        if IQ_rat > 1.0:
+            amp_I = amp
+            amp_Q = amp / IQ_rat
+        else:
+            amp_I = amp * IQ_rat
+            amp_Q = amp
+
         f_res = self._const_sampleRate*1.0e6/2**self._const_dac_dds_bitwidth*fres_mult
         f_dac = f_res*np.around(freq_Mhz*1.0e6/f_res)
 
@@ -483,8 +495,10 @@ class R2_16Channel_Full(object):
         str_reg_valid1 = 'DDC_dac_dds_valid'
         str_reg_k = 'DDC_chan' + str(channel) + '_k'
         
-        k = int(((2 ** 15) - 1) * amp)
-        k = k << 16 | k
+        # Pack the amp_i and amp_q for the register
+        amp_I_int = int(((2 ** 15) - 1) * amp_I)
+        amp_Q_int = int(((2 ** 15) - 1) * amp_Q)
+        k = amp_I_int << 16 | amp_Q_int
 
         self.write_int(str_reg_pinc0, pinc)
         self.write_int(str_reg_dac_I, poff_dac_I)
@@ -498,6 +512,9 @@ class R2_16Channel_Full(object):
         self.write_int(str_reg_valid1, 1)
         self.write_int(str_reg_valid1, 0)
         self.write_int(str_reg_k, k)
+
+        print('write_channel.16.full', ch_num, freq, amp, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset, fres_mult)
+
         return 0 
 
     def reset_tones(self):
@@ -716,26 +733,26 @@ class R2_32Channel_Full(R2_16Channel_Full):
 
         channel = ch_num
 
-        if(freq_Mhz > 256.0):  # DDS nyquist frequency
-            return -1
+        # if(freq_Mhz > 256.0):  # DDS nyquist frequency
+        #     return -1
         #if(freq_Mhz < 0):
         #    return 1
-        if(dac_theta_I > 360):
-            return -1
-        if(dac_theta_Q > 360):
-            return -1
-        if(ddc_theta_I > 360):
-            return -1
-        if(ddc_theta_Q > 360):
-            return -1
-        if(dac_theta_I < -360):
-            return -1
-        if(dac_theta_Q < -360):
-            return -1
-        if(ddc_theta_I < -360):
-            return -1
-        if(ddc_theta_Q < -360):
-            return -1
+        # if(dac_theta_I > 360):
+        #     return -1
+        # if(dac_theta_Q > 360):
+        #     return -1
+        # if(ddc_theta_I > 360):
+        #     return -1
+        # if(ddc_theta_Q > 360):
+        #     return -1
+        # if(dac_theta_I < -360):
+        #     return -1
+        # if(dac_theta_Q < -360):
+        #     return -1
+        # if(ddc_theta_I < -360):
+        #     return -1
+        # if(ddc_theta_Q < -360):
+        #     return -1
         if(channel > (32 - 1)):  # zero indexed channel count
             return -1
         
@@ -757,9 +774,16 @@ class R2_32Channel_Full(R2_16Channel_Full):
         str_reg_valid1 = 'DDC_dac_dds_valid'
         str_reg_k = 'DDC_chan' + str(channel) + '_k'
         
-        k = int(((2 ** 15) - 1) * amp)
-        k = k << 16 | k
-
+        if IQ_rat > 1.0:
+            amp_I = amp
+            amp_Q = amp / IQ_rat
+        else:
+            amp_I = amp * IQ_rat
+            amp_Q = amp
+        amp_I_int = int(((2 ** 15) - 1) * amp_I)
+        amp_Q_int = int(((2 ** 15) - 1) * amp_Q)
+        k = amp_I_int << 16 | amp_Q_int
+        
         self.write_int(str_reg_pinc0, pinc)
         self.write_int(str_reg_dac_I, poff_dac_I)
         self.write_int(str_reg_dac_Q, poff_dac_Q)
@@ -1234,12 +1258,7 @@ class R2_128Channel(object):
         return cnt
         
     def read_max_streamed_channel(self):
-        max_ch =0
-        for addr in xrange(128):
-            self.write_int('bin_buffer_addr', addr)
-            if self.read_int('bin_buffer_dout') & (1 << 9):
-                max_ch = addr
-        return max_ch
+        return 128
         
     def write_data_mode(self, mode):
         # 0x0005 - 16-bit signed real
