@@ -192,7 +192,7 @@ class R2_32Channel(object):
 
         # Amplitude
         amp = self.fpga.read_int(str_reg_k) / float(2**15 -1)
-
+        IQ_ratio = 1.0
         # frequencies
         freq_conv = self._const_sampleRate / 2.0**self._const_dac_dds_bitwidth
         freq_up   = self.fpga.read_int(str_reg_pinc0) * freq_conv 
@@ -206,7 +206,7 @@ class R2_32Channel(object):
         down_phase_I = self.fpga.read_int(str_reg_ddc_I) * phase_conv
         down_phase_Q = self.fpga.read_int(str_reg_ddc_Q) * phase_conv
 
-        return (freq_up, freq_down, amp,
+        return (freq_up, freq_down, amp, IQ_ratio,
                 up_phase_Q - up_phase_I, up_phase_I,
                 down_phase_Q - down_phase_I, down_phase_I)
 
@@ -383,9 +383,16 @@ class R2_16Channel_Full(object):
         str_reg_ddc_Q = 'DDC_chan' + str(channel) + '_pof_ddc_Q'
 
         # Amplitude
-        amp = (self.fpga.read_int(str_reg_k) & 0xffff) / float(2**15 -1)
-        amp_I = self.fpga.read_int(str_reg_k) & 0xFFFF
-        amp_Q
+        #amp = (self.fpga.read_int(str_reg_k) & 0xffff) 
+        amp_I = (self.fpga.read_int(str_reg_k) & 0xFFFF0000) >> 16
+        amp_Q = self.fpga.read_int(str_reg_k) & 0x0000FFFF
+        if(amp_I > 0 and amp_Q > 0):
+            IQ_Ratio = float(amp_I)/float(amp_Q)
+        else:
+            # If either or or both are zero
+            IQ_Ratio = 1.0
+        print('read_Channel:IQ_Ratio amp_I=' + str(amp_I) + ' amp_Q=' + str(amp_Q) + ' I/Q=' + str(IQ_Ratio))
+        amp = float(amp_I) / (2.0**15 - 1.0)
         # frequencies
         freq_conv = self._const_sampleRate / 2.0**self._const_dac_dds_bitwidth
         freq_down = self.fpga.read_int(str_reg_pinc1) * freq_conv
@@ -427,7 +434,7 @@ class R2_16Channel_Full(object):
         else:
             None
         
-        return (freq_up, freq_down, amp,
+        return (freq_up, freq_down, amp, IQ_Ratio,
                 up_phase_Q - up_phase_I, up_phase_I,
                 down_phase_Q - down_phase_I, down_phase_I)
 
@@ -970,7 +977,7 @@ class R2_128Channel(object):
     def read_channel(self, channel):
          # xxx actually no longer a valid method to call
         return (0.0, 0.0, 0.0,
-                0.0, 0.0,
+                0.0, 0.0, 0.0,
                 0.0, 0.0)
 
     def write_channel(self, ch_num, fmult, freq, amp, IQ_rat, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset):

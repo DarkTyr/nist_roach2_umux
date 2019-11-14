@@ -1063,7 +1063,7 @@ class R2Gui(QMainWindow):
             self.ui.tb_lo.setValue(lo_freq)
 
             for k in xrange(self.num_ch):
-                (freq, freq_down, amp, up_phase, up_offset, down_phase, down_offset) = self.dsp.read_channel(k)
+                (freq, freq_down, amp, IQ_ratio, up_phase, up_offset, down_phase, down_offset) = self.dsp.read_channel(k)
                 #print('ch', k, freq, freq_down)
                 self.tone_up_freq[k].setValue(lo_freq - freq)
                 self.tone_up_phase[k].setValue(up_phase)
@@ -1072,6 +1072,8 @@ class R2Gui(QMainWindow):
                 self.tone_down_offset[k].setValue(down_offset)
                 if self.tone_enable[k].isChecked():
                     self.tone_amp[k].setValue(amp)
+                    self.tone_iq_rat[k].setValue(IQ_ratio)
+                    
         except RuntimeError as e:
             self.log_error(e)
 
