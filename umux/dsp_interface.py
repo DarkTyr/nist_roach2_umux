@@ -806,8 +806,10 @@ class R2_32Channel_Full(R2_16Channel_Full):
         return 0
 
     def prog_chan_center(self, channel, x_not, y_not):
-        x0_fw = int(-x_not / 2.0**4)
-        y0_fw = int(-y_not / 2.0**4)
+        x0_fw = int(-x_not / 2.0**2)
+        y0_fw = int(-y_not / 2.0**2)
+        # x0_fw = int(-x_not / 2.0**4)
+        # y0_fw = int(-y_not / 2.0**4)
         x0y0_packed = ((x0_fw & 0xFFFF) << 16) | (y0_fw & 0xFFFF)
 
         if (x_not == 0):
