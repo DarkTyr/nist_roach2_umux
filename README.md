@@ -10,7 +10,7 @@ This README describes how to install the Micorwave SQUID Multiplexing software f
 
 ## ROACH2 Computer setup
 
-We use XUbuntu 14.04 and 16.04 at NIST, but we don’t think that XUbuntu vs Ubuntu should make a difference for any of the following, so you should be able to get this working on Ubuntu as well. You should also be able to get this working on Redhat, but you will need to modify the instructions accordingly.
+We use XUbunt 16.04 at NIST, but we don’t think that XUbuntu vs Ubuntu should make a difference for any of the following, so you should be able to get this working on Ubuntu as well. You should also be able to get this working on Redhat, but you will need to modify the instructions accordingly.
 
 ### General Computer Setup
 
@@ -101,3 +101,6 @@ If you would prefer to install python in some other way, you are free to do so, 
 * Copy the example dsprc file into /etc. Then edit the file for your particular environment.
 
         sudo cp <repo directory home>/nist_qsp_umux/etc/dsprc /etc
+
+## ROACH2 Programming Files
+Located in the bof_files directory there are a series of bof files to program the ROACH2 with. The main additions to this list are the two appended with twoMHz_. These are full bandwidth, DDS/DDC based, firmwares for use with two MHz wide FWHM resonators. If you pull the latest software from the repository it would behove you to also use the firmware from the bof_files directory as they have been tested together (Hence some naming differences). 
