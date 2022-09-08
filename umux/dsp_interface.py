@@ -806,10 +806,8 @@ class R2_32Channel_Full(R2_16Channel_Full):
         return 0
 
     def prog_chan_center(self, channel, x_not, y_not):
-        x0_fw = int(-x_not / 2.0**2)
-        y0_fw = int(-y_not / 2.0**2)
-        # x0_fw = int(-x_not / 2.0**4)
-        # y0_fw = int(-y_not / 2.0**4)
+        x0_fw = int(-x_not / 2.0**4)
+        y0_fw = int(-y_not / 2.0**4)
         x0y0_packed = ((x0_fw & 0xFFFF) << 16) | (y0_fw & 0xFFFF)
 
         if (x_not == 0):
@@ -1046,6 +1044,8 @@ class R2_128Channel(object):
         self.write_int('bin_mix_dds_valid', 0)
 
         self.write_bram([ch_num], fmult, [freq])
+
+        return f_dac
 
     def get_base_fres(self):
         return 2e6/(8192)

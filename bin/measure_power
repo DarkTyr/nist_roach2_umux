@@ -1,0 +1,216 @@
+#!/usr/bin/env python
+
+import numpy as np
+from numpy import pi
+import pylab as pl
+import scipy.signal
+import sys, time, argparse, os
+import IPython
+
+from PyPDF2 import PdfFileMerger
+
+from  umux import roach2_data as r2
+from  umux import dsp_interface
+
+
+def measure_power(args, tones, channels, pow_vals):
+    dsp = dsp_interface.get_dsp(args.dsp_name)
+
+    # Only supports 128-Channel firmware!!!
+    fs = 2e6
+    samp_per_packet = dsp.read_int('data_channelSamp')
+    num_samp = args.num_fr/args.fr*fs
+    npack = int(np.ceil(1.0 * num_samp / samp_per_packet))
+    f_lo = tones['tone.f_lo']
+
+    import umux.calibrate_iq as cal
+    (_, calib_amp, _, _) = cal.load_calibration(args.calib_file)
+    
+    s21 = np.zeros((fs/args.fr, len(pow_vals), 128), dtype=np.complex128)
+    x0 = np.zeros((len(pow_vals), 128))
+    y0 = np.zeros_like(x0)
+    rr = np.zeros_like(x0)
+    s21_rot = np.zeros_like(s21)
+    ang = np.zeros_like(s21, dtype=np.float64)
+    noise = np.zeros((31000, len(pow_vals), 128))
+    for ch in channels:
+        if tones['tone.enable'][ch] == 0:
+            continue
+
+        print('channel', ch)
+
+        (amp_vals, _) = calib_amp(f_lo/1e3, (tones['tone.up_freq'][ch] - f_lo)/1e3, pow_vals)
+        for (k, amp) in enumerate(amp_vals):
+            print('   ', pow_vals[k], amp)
+            # go into mode 4, DDS mode and turn off centering
+            dsp.write_data_mode(4)
+            dsp.write_centering(0)
+            dsp.write_data_mode_channel(ch) 
+            dsp.write_int('dac_select_qdr_ndds', 0)
+            dsp.write_int('bin_mix_select_qdr_ndds', 0)
+            time.sleep(0.1)
+            
+            fmult = 1.0
+            dsp.write_channel(ch, fmult,
+                              tones['tone.up_freq'][ch] - f_lo,
+                              amp,
+                              tones['tone.iq_rat'][ch],
+                              tones['tone.up_phase'][ch],
+                              tones['tone.up_offset'][ch],
+                              tones['tone.down_phase'][ch],
+                              tones['tone.down_offset'][ch])
+            dsp.reset_tones()
+    
+            rd = dsp.take_data(npack, args.fr, fs)
+            (r,s,ss) = rd.coadd_by_ramp()
+            deltas = np.array(np.nonzero((rd.sync[1:] - rd.sync[:-1]) == -1))
+            if deltas.size == 0:
+                raise Exception('Missing Sync Bit', 'Sync bit value are all the same. Is the sync connected to the ROACH2?')
+            ramp_start = deltas[0][0] / rd.n_chan + 1
+            s21[:, k, ch] = np.roll(r, r.shape[0] - ramp_start, axis=0).reshape((s21.shape[0],))
+            (x0[k, ch], y0[k, ch], rr[k, ch], _, _) = r2.fit_circle(np.real(s21[:, k, ch]), np.imag(s21[:, k, ch]), 'taubin')
+            s21_rot[:, k, ch] = s21[:, k, ch] * (-x0[k, ch] + 1j*y0[k, ch]) + x0[k, ch]**2 + y0[k, ch]**2
+            ang[:, k, ch] = np.angle(s21_rot[:, k, ch])
+
+            # now acquire noise data
+            dsp.prog_chan_center(ch, x0[k, ch], y0[k, ch])
+            dsp.write_centering(1)
+            dsp.write_demodulation(31, 15, 125e3)
+            dsp.write_data_mode(0)
+            time.sleep(0.1)
+            rd = dsp.take_data(1000, args.fr, fs=fs, twos=False)
+            noise[:, k, ch] = np.unwrap(pi*rd.data[:,ch]/2.0**13)/(2*pi)
+    
+    np.savez(fname, s21=s21, num_fr=args.num_fr,
+             channels=channels,
+             pow_vals=pow_vals,
+             tone_file=args.tone_file, fr=args.fr, tones=tones,
+             x0=x0, y0=y0, rr=rr, s21_rot=s21_rot, ang=ang, noise=noise)
+
+    return (s21, x0, y0, rr, s21_rot, ang, noise)
+
+
+if __name__ == '__main__':
+
+    utime = int(time.time())
+
+    parser = argparse.ArgumentParser(description='Loop through all enabled channels, measuring noise at various power levels')
+    parser.add_argument('dsp_name',
+                        type=str,
+                        help='Name of dsp interface to use')
+    parser.add_argument('num_fr',
+                        type=int,
+                        help='Number of flux ramp cycles to take')
+    parser.add_argument('tone_file',
+                        help='Tone File Name')
+    parser.add_argument('calib_file',
+                        help='Calibration File Name')
+    parser.add_argument('fr',
+                        type=float,
+                        help='Flux ramp frequency')
+    parser.add_argument('--load',
+                        help='Load data from previously recorded file')
+    parser.add_argument('-i',
+                        dest='interactive',
+                        action='store_true',
+                        help='Enter interactive mode at end of script')
+    args = parser.parse_args()
+
+    if args.interactive:
+        pl.ion()
+
+    if args.load == None:
+        fname = '%d_arc_power' % (utime)
+        print fname
+        tones = r2.read_tune_file(args.tone_file)
+        channels = np.where(np.array(tones['tone.enable']) == 1)[0]
+        pow_vals = np.linspace(-45, -15, 61)
+        # channels = [0, 1]
+        # pow_vals = np.linspace(-45, -15, 31)
+        print(channels)
+        print(pow_vals)
+        (s21, x0, y0, rr, s21_rot, ang, noise) = measure_power(args, tones, channels, pow_vals)
+    else:
+        data = np.load(args.load)
+        s21=data['s21']
+        num_fr=data['num_fr']
+        tone_file=data['tone_file']
+        fr=data['fr']
+        tones=data['tones'][()]
+        s21_rot=data['s21_rot']
+        x0=data['x0']
+        y0=data['y0']
+        rr=data['rr']
+        ang=data['ang']
+        noise=data['noise']
+        channels=data['channels']
+        pow_vals=data['pow_vals']
+
+    noise_est = np.zeros_like(x0)
+    noise_meas = np.zeros_like(x0)
+    for ch in channels:
+        for k in range(len(pow_vals)):
+            (F, Pxx) = scipy.signal.welch(noise[:, k, ch], fs=args.fr, nperseg=2**10)
+            idx = np.logical_and(1e3 <= F, F <= 5e3)
+            noise_meas[k, ch] = np.median(np.sqrt(Pxx[idx]))
+            noise_est[k, ch] = 1/(rr[k, ch]*180/pi*(np.amax(ang[:, k, ch]) - np.amin(ang[:, k, ch])))
+            
+    pl.figure(20)
+    pl.clf()
+    for ch in channels:
+        idx = np.argmin(noise_meas[:np.argmin(noise_est[:, ch])+6, ch])
+        pl.subplot(2, 1, 1)
+        pl.plot(ch, pow_vals[idx], '.k')
+        pl.subplot(2, 1, 2)
+        pl.plot(ch, noise_meas[idx, ch]*1e6, '.k')
+    pl.subplot(2, 1, 1)
+    pl.xlabel('Channel Number')
+    pl.ylabel('Tone Power (dBm)')
+    pl.title('Tone Power at Optimal Noise')
+    pl.xlim([-1, 125])
+    pl.ylim([-32, -22])
+    pl.subplot(2, 1, 2)
+    pl.xlabel('Channel Number')
+    pl.ylabel('Noise (uPhi_0 / rt-Hz)')
+    pl.title('Optimal Noise Level')
+    pl.xlim([-1, 125])
+    pl.tight_layout(True)
+
+
+    for (k, ch) in enumerate(channels):
+        if k % 16 == 0:
+            pl.figure(30 + k//16 + 1)
+            pl.gcf().set_size_inches(10.5, 10.0, forward=True)
+            pl.clf()
+        pl.subplot(4, 4, (k % 16) + 1)
+        pl.semilogy(pow_vals, noise_meas[:, ch], '.r')
+        idx = np.argmin(noise_est[:, ch])+4
+        pl.semilogy(pow_vals[:idx], noise_meas[:idx, ch], '.g')
+        pl.xlabel("Power (dBm)")
+        pl.ylabel("Noise (Phi0/rt-Hz)")
+        pl.title("Channel %d" % ch)
+        pl.tight_layout(True)
+            
+    pl.figure(2)
+    pl.clf()
+    colors = ['b', 'g', 'r', 'c', 'm', 'k']
+    for (l, ch) in enumerate(channels):
+    # for (l, ch) in enumerate([0, 61]):
+        col = colors[l % 6]
+        for k in range(len(pow_vals)):
+            pl.subplot(1, 3, 1)
+            pl.semilogy(pow_vals, rr[:, ch], '.', color=col)
+            pl.xlabel('Tone power (dBm)')
+            pl.ylabel('Arc Radius (arb.)')
+            pl.subplot(1, 3, 2)
+            pl.plot(pow_vals[k], 180/pi*(np.amax(ang[:, k, ch]) - np.amin(ang[:, k, ch])), '.', color=col)
+            pl.xlabel('Tone power (dBm)')
+            pl.ylabel('Arc Angle (deg)')
+            pl.subplot(1, 3, 3)
+            pl.semilogy(pow_vals[k], rr[k, ch]*180/pi*(np.amax(ang[:, k, ch]) - np.amin(ang[:, k, ch])), '.', color=col)
+            pl.xlabel('Tone power (dBm)')
+            pl.ylabel('Arc Radius * Arc Angle (arb)')
+    pl.tight_layout(True)
+ 
+    if args.interactive:
+        IPython.embed()

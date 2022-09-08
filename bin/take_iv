@@ -8,8 +8,8 @@ import scipy.signal
 import argparse, time, sys, subprocess
 import IPython
 
-import roach2_data as r2
-import dsp_interface
+from umux import roach2_data as r2
+from umux import dsp_interface
 
 
 # Note that sometimes the bluebox doesn't respond the first time you try to set
@@ -20,13 +20,19 @@ class BiasVoltageSource:
         if self.source == 'sim928':
             import srs_sim928
             self.sim1 = srs_sim928.SRS_SIM928(pad=3,port=1)
-            self.sim2 = srs_sim928.SRS_SIM928(pad=3,port=2)
+            #self.sim2 = srs_sim928.SRS_SIM928(pad=3,port=2)
             self.sim1.setOutputOn()
-            self.sim2.setOutputOn()
+            #self.sim2.setOutputOn()
         elif self.source == 'sim928right':
             import srs_sim928
             self.sim1 = srs_sim928.SRS_SIM928(pad=4,port=3)
             self.sim2 = srs_sim928.SRS_SIM928(pad=4,port=4)
+            self.sim1.setOutputOn()
+            self.sim2.setOutputOn()
+        elif self.source == 'sim928_ser':
+            import srs_sim928_ser
+            self.sim1 = srs_sim928_ser.SRS_SIM928(sim_port=3)
+            self.sim2 = srs_sim928_ser.SRS_SIM928(sim_port=4)
             self.sim1.setOutputOn()
             self.sim2.setOutputOn()
 
@@ -46,7 +52,7 @@ class BiasVoltageSource:
     def setVolt(self, v):
         if self.source == 'sim928':
             self.sim1.setvolt(v)
-            self.sim2.setvolt(v)
+            #self.sim2.setvolt(v)
         elif self.source == 'sim928right':
             self.sim1.setvolt(v)
             self.sim2.setvolt(v)
@@ -456,7 +462,7 @@ if __name__ == '__main__':
         # Now plotting. We make different plots depending on whether this data includes a temperature sweep.
         pl.figure(tight_layout=1)
     
-        Vstart = v[0] - 0.5 # use highest 0.5 V of bias to determine normal branch
+        Vstart = v[0] - 5.0 # use highest 5.0 V of bias to determine normal branch
         def adjust_iv(ang):
             p = np.polyfit(v[v >= Vstart], ang[v >= Vstart], 1)
             return np.sign(p[0])*(ang - p[1])

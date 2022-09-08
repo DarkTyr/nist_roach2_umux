@@ -66,7 +66,7 @@ def measure_power(spec, f, ref, n=10, plot=False):
         sweep_time = float(spec.ask('SWEEP:TIME?'))
         spec.write('TRAC1:TYPE WRIT')
         spec.write('TRAC1:TYPE AVER')
-        time.sleep(n*sweep_time)
+        time.sleep(2*n*sweep_time)
         spectrum = spec.getSpectrum()
         spec_dBm = spectrum[1,:]
         spec.write('TRAC1:TYPE WRIT')
@@ -116,16 +116,17 @@ def set_dsp_and_measure_sideband(lo, dsp, spec, ch, ref, f_lo, f_rf, offset, IQ_
     key = f_lo, f_rf, offset, IQ_rat
     #print 'set_dsp_and_measure_sideband', key
     if not (key in set_dsp_and_measure_sideband.memo):
-        print 'set_dsp_and_measure_sideband work', key
+        # print 'set_dsp_and_measure_sideband work', key
         lo.setFrequencyGHz(f_lo)
         
-        dsp.write_channel(ch, (f_rf - f_lo)*1e3, 0.5, IQ_rat, offset, 0.0, 0.0, 0.0)
+        dsp.write_channel(ch, 1, (f_rf - f_lo)*1e3, 0.5, IQ_rat, offset, 0.0, 0.0, 0.0)
         time.sleep(0.5)
         dsp.reset_tones()
         #time.sleep(1.0)
 
         f_im = f_lo - (f_rf - f_lo)
-        set_dsp_and_measure_sideband.memo[key] = measure_power(spec, f_im, ref)
+        pow_im = measure_power(spec, f_im, ref)
+        set_dsp_and_measure_sideband.memo[key] = pow_im
     return set_dsp_and_measure_sideband.memo[key]
 
 def set_dsp_and_measure_sideband_reset():
@@ -184,23 +185,20 @@ def find_optimal_offset(lo, dsp, spec, ch, f_lo, f_rf, guess, IQ_rat):
         ans = scipy.optimize.bracket(func1, 0.0, 2.0, grow_limit=4.0)
     else:
         ans = scipy.optimize.bracket(func1, guess, guess + 0.5, grow_limit=2.0)
-    print 'bracket', ans
+    # print 'bracket', ans
     
     (a,b,c) = (ans[0], ans[1], ans[2])
 
     pow_im = int(np.amax(np.array([ans[3], ans[4], ans[5]])))
-    print 'pow_im', pow_im
+    # print 'pow_im', pow_im
     def func2(offset):
         return set_dsp_and_measure_sideband(lo, dsp, spec, ch, pow_im + 10, f_lo, f_rf, offset, IQ_rat)
 
     if guess == 0.0:
-        ans = minimize_scalar(func2, (a, b, c), reltol=0.00001, abstol=0.1)
+        (offset, pow_im) = minimize_scalar(func2, (a, b, c), reltol=0.00001, abstol=0.1)
     else:
-        ans = minimize_scalar(func2, (a, b, c), reltol=0.00001, abstol=0.01)
+        (offset, pow_im) = minimize_scalar(func2, (a, b, c), reltol=0.00001, abstol=0.01)
         
-    print 'minimize_scalar', ans
-    offset = ans.x
-    pow_im = ans.fun
     return (offset, pow_im)
 
 def find_optimal_amp_ratio(lo, dsp, spec, ch, f_lo, f_rf, guess, offset):
@@ -249,7 +247,6 @@ def find_optimal_amp_ratio(lo, dsp, spec, ch, f_lo, f_rf, guess, offset):
     else:
         ans = minimize_scalar(func2, (a, b, c), reltol=0.0000001, abstol=0.0001)
         
-    print 'minimize_scalar', ans
     offset = ans.x
     pow_im = ans.fun
     return (offset, pow_im)
@@ -313,7 +310,7 @@ def minimize_scalar(func, brack, reltol, abstol):
     brent.set_bracket(brack)
     brent.optimize()
     x, fval, nit, nfev = brent.get_result(full_output=True)
-    return scipy.optimize.optimize.Result(fun=fval, x=x, nit=nit, nfev=nfev)
+    return (x, fval)
     
 
 def optimize_image_power(lo, dsp, spec, f_lo, f_rf):
@@ -323,6 +320,26 @@ def optimize_image_power(lo, dsp, spec, f_lo, f_rf):
     (iq_rat, _) = find_optimal_amp_ratio(lo, dsp, spec, 0, f_lo, f_rf, iq_rat_0, offset_0)
     (offset, pow_im_opt) = find_optimal_offset(lo, dsp, spec, 0, f_lo, f_rf, offset_0, iq_rat)
     return (iq_rat, offset, pow_im_opt)
+
+
+def calibrate_single_point(lo, dsp, spec, f_lo, f_rf):
+    (offset, pow_im_opt) = find_optimal_offset(lo, dsp, spec, 0, f_lo, f_rf, 0.0, 1.0)
+
+    # now measure lo, sideband, rf power at optimal offset
+    lo.setFrequencyGHz(f_lo)
+    dsp.write_channel(0, 1, (f_rf - f_lo)*1e3, 0.5, 1.0, offset, 0.0, 0.0, 0.0)
+    time.sleep(0.5)
+    dsp.reset_tones()
+    time.sleep(1.0)
+
+    f_im = f_lo - (f_rf - f_lo)
+    pow_rf = measure_power(spec, f_rf, 0)
+    pow_lo = measure_power(spec, f_lo, pow_rf + 10)
+    pow_im = measure_power(spec, f_im, pow_im_opt + 10)
+
+    print('calibrate_single_point: %.3f GHz %.3f GHz %.2f deg %.1f dBm %.1f dBm %.1f dBm' % (f_lo, f_rf, offset, pow_rf, pow_lo, pow_im))
+    return (offset, pow_rf, pow_lo, pow_im)
+
 
 def calibrate_offset(lo, dsp, spec, f_lo, fiq_max, df, fname=None):
     '''
@@ -367,21 +384,7 @@ def calibrate_offset(lo, dsp, spec, f_lo, fiq_max, df, fname=None):
     pow_lo = np.zeros_like(f_rfs)
     pow_rf = np.zeros_like(f_rfs)
     for k in xrange(len(offsets)):
-        f_rf = f_rfs[k]
-        (offsets[k], pow_im_opt) = find_optimal_offset(lo, dsp, spec, 0, f_lo, f_rf, 1.0)
-        print 'calibrate pow_im_opt', pow_im_opt
-
-        # now measure lo, sideband, rf power at optimal offset
-        lo.setFrequencyGHz(f_lo)
-        dsp.write_channel(0, (f_rf - f_lo)*1e3, 0.5, 1.0, offsets[k], 0.0, 0.0, 0.0)
-        time.sleep(0.5)
-        dsp.reset_tones()
-        time.sleep(1.0)
-
-        f_im = f_lo - (f_rf - f_lo)
-        pow_rf[k] = measure_power(spec, f_rf, 0)
-        pow_lo[k] = measure_power(spec, f_lo, pow_rf[k]+10)
-        pow_im[k] = measure_power(spec, f_im, pow_im_opt+10)
+        (offsets[k], pow_rf[k], pow_lo[k], pow_im[k]) = calibrate_single_point(lo, dsp, spec, f_lo, f_rfs[k])
 
         if fname != None:
             np.savez('%s.%d' % (fname, k), f_lo=f_lo, f_rfs=f_rfs, offsets=offsets, pow_im=pow_im, pow_lo=pow_lo, pow_rf=pow_rf)
@@ -450,8 +453,14 @@ def calibrate_offset_amp(lo, dsp, spec, f_lo, fiq_max, df, fname=None):
         pow_im[k] = measure_power(spec, f_im, pow_im_opt+10)
 
         if fname != None:
-            np.savez('%s.%d' % (fname, k), f_lo=f_lo, f_rfs=f_rfs, offsets=offsets, iq_rats=iq_rats, pow_im=pow_im, pow_lo=pow_lo, pow_rf=pow_rf)
-        
+            np.savez('%s.%d' % (fname, k), f_lo=f_lo, f_rfs=f_rfs,
+                     offsets=offsets, iq_rats=iq_rats, pow_im=pow_im,
+                     pow_lo=pow_lo, pow_rf=pow_rf, ref_amp=0.5)
+    
+    if fname != None:
+        np.savez(fname, f_lo=f_lo, f_rfs=f_rfs, offsets=offsets,
+                 pow_im=pow_im, pow_lo=pow_lo, pow_rf=pow_rf, ref_amp=0.5)
+            
     return f_rfs, offsets, iq_rats, pow_im, pow_lo, pow_rf
 
 def load_calibration1(fname):
@@ -575,7 +584,7 @@ def load_calibration1(fname):
             pow_rf_adj[:,k] = pow_rf[:,k] - pow_rf_mean[k]
         pow_rf_avg = np.mean(pow_rf_adj, 1)
         p_rf = np.polyfit(f_iqs, pow_rf_avg, 2)
-        def calib_pow_rf(f_lo, f_iq, pow_rf):
+        def calib_amp(f_lo, f_iq, pow_rf):
             if hasattr(f_iq, "__len__"):
                 out = np.zeros_like(f_iq)
                 for k in xrange(len(f_iq)):
@@ -589,7 +598,7 @@ def load_calibration1(fname):
         calib_offset = None
         calib_pow_rf = None
     
-    return (calib_offset, calib_pow_rf, f_los, f_iqs)
+    return (calib_offset, calib_amp, f_los, f_iqs)
 
 def load_calibration2(fname):
     '''
@@ -606,7 +615,7 @@ def load_calibration2(fname):
     calib_offset : function
         A function of two arguments (f_lo and f_iq) that returns the IQ phase
         offset angle at which the image tone is minimized
-    calib_rf : function
+    calib_amp : function
         A function of three arguments (target_pow, f_lo,  and f_iq) that returns
         a tuple containin amplitude required to achieve target_pow (in dBm), and
         the measured RF power during the calibration run.
@@ -654,16 +663,89 @@ def load_calibration2(fname):
     interp_pow_iq = scipy.interpolate.interp1d(f_iq, pow_rf_full, kind='linear')
     interp_pow_lo = scipy.interpolate.interp1d(f_los, pow_rf, kind='linear')
 
-    def calib_rf(f_lo, f_iq, pow_rf):
+    def calib_amp(f_lo, f_iq, pow_rf):
         pow_rf_c = interp_pow_iq(f_iq) + (interp_pow_lo(f_lo) - interp_pow_lo(f_los[len(f_los)/2])) 
         return amp*10**((pow_rf - pow_rf_c)/20), pow_rf_c
 
-    return calib_offset, calib_rf, f_los, f_iq
+    return calib_offset, calib_amp, f_los, f_iq
+
+
+def load_calibration3(fname):
+    '''
+    Load calibration data, acquired at a single lo
+
+    Parameters
+    ----------
+    fname : string
+        Name of the file containing the calibration
+
+    Returns
+    -------
+    A tuple containing the following elements:
+    calib_offset : function
+        A function of one argument (f_iq) that returns the IQ phase
+        offset angle at which the image tone is minimized
+    calib_amp : function
+        A function of two arguments (target_pow and f_iq) that returns
+        a tuple containin amplitude required to achieve target_pow (in dBm), and
+        the measured RF power during the calibration run.
+    f_lo : array
+        The LO frequency at which the calibration was performed
+    f_iq :
+        The IQ offset frequencies at which the calibration was performed
+    '''
+
+    #
+    # First load data for the calibration
+    #
+    data = np.load(fname)
+    f_lo = data['f_lo']
+    f_rfs = data['f_rfs']
+    offsets = data['offsets']
+    pow_rf = data['pow_rf']
+    pow_lo = data['pow_lo']
+    pow_im = data['pow_im']
+    amp = data['ref_amp']
+
+    f_iqs = f_rfs - f_lo
+    
+    # 
+    # Now create the calibration. The calibration returns two functions: one
+    # that gives the offset angle, the other for the power of the RF signal.
+    #
+    print f_iqs.shape, offsets.shape, pow_rf.shape
+    interp_offset_iq = scipy.interpolate.interp1d(f_iqs, offsets, kind='linear')
+
+    interp_pow_iq = scipy.interpolate.interp1d(f_iqs, pow_rf, kind='linear')
+
+    def calib_offset(f_lo_in, f_iq):
+        if f_lo_in != f_lo:
+            raise Exception("Invalid lo value. Must be %f but was %f"
+                            % (f_lo, f_lo_in))
+        return interp_offset_iq(f_iq)
+
+    def calib_amp(f_lo_in, f_iq, pow_rf):
+        if f_lo_in != f_lo:
+            raise Exception("Invalid lo value. Must be %f but was %f"
+                            % (f_lo, f_lo_in))
+        pow_rf_c = interp_pow_iq(f_iq)
+        return amp*10**((pow_rf - pow_rf_c)/20), pow_rf_c
+
+    def calib_rf(f_lo_in, f_iq, amp_in):
+        if f_lo_in != f_lo:
+            raise Exception("Invalid lo value. Must be %f but was %f"
+                            % (f_lo, f_lo_in))
+        pow_rf_c = interp_pow_iq(f_iq)
+        return pow_rf_c + 20*np.log10(amp_in/amp)
+
+    return calib_offset, calib_amp, f_lo, f_iqs
     
 def load_calibration(fname):
     data = np.load(fname)
     if 'offsets_full' in data.keys():
         return load_calibration2(fname);
+    if 'ref_amp' in data.keys():
+        return load_calibration3(fname);
     else:
         return load_calibration1(fname);
 
@@ -757,8 +839,6 @@ def calibrate_lo_range(lo, dsp, spec, f_los, fiq_max, df):
 
     return fname
     
-pl.ion()
-
 #dsp = dsp_interface.R2_128Channel('dsp1')
 #spec = agilent_e4407B.AgilentE4407B(17)
 #lo = phasematrix_fsw.PhaseMatrix_fsw(port='phasematrix1')
@@ -789,10 +869,24 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.interactive:
         pl.ion()
-    dsp = dsp_interface.R2_128Channel('dsp1')
-    spec = agilent_e4407B.AgilentE4407B(17)
-    lo = phasematrix_fsw.PhaseMatrix_fsw(port='phasematrix1')
+    
+    import keysight_n9030a
+    dsp = dsp_interface.get_dsp('dsp1')
+    spec = keysight_n9030a.KeysightN9030A(pad=17)
     lo2 = phasematrix_fsw.PhaseMatrix_fsw(port='phasematrix2')
+
+
+    # lo = phasematrix_fsw.PhaseMatrix_fsw(port='phasematrix1')
+    # spec = agilent_e4407B.AgilentE4407B(17)
+
+    #find_optimal_offset(lo2, dsp, spec, 0, 5.220, 5.240, 0, 1.0)
+    #(f_rfs, offsets, pow_im, pow_lo, pow_rf) = calibrate_offset(
+    #    lo2, dsp, spec, 5.220, 0.249, 0.010, fname='calib.5220.npz')
+    f_lo = 5.727
+    (f_rfs, offsets, pow_im, pow_lo, pow_rf) = calibrate_offset(
+        lo2, dsp, spec, f_lo, 0.249, 0.005, fname='calib.5727')
+
+    plot_calibration(f_lo, f_rfs, offsets, pow_im, pow_lo, pow_rf)
 
     ''' This is for full phase calibration
     #fname = calibrate_lo_range(lo, dsp, spec, np.linspace(4.0, 6.0, 81), 0.255, 0.005)
@@ -831,11 +925,6 @@ if __name__ == '__main__':
     #find_optimal_offset_and_amp_ratio(lo, dsp, spec, 0, 5.0, 5.1, (0,1.0))
 
     # check calibration stability over a day or so
-    lo2.setFrequencyGHz(3.0)
-    lo.setPowerdBm(8)
-    for k in xrange(5):
-        (f_rfs1, offsets1, iq_rats1, pow_im1, pow_lo1, pow_rf1) = calibrate_offset_amp(lo, dsp, spec, 5.220, 0.255, 0.005, 'calib.16.%d'%k)
-        (f_rfs1, offsets1, iq_rats1, pow_im1, pow_lo1, pow_rf1) = calibrate_offset_amp(lo, dsp, spec, 5.725, 0.255, 0.005, 'calib.17.%d'%k)
 
     if args.interactive:
         IPython.embed()
@@ -843,3 +932,4 @@ if __name__ == '__main__':
         pl.show()
 
 #http://www.keysight.com/upload/cmc_upload/All/MXA_Sweep.c
+

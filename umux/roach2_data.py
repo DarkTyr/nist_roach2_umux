@@ -7,7 +7,6 @@ import glob
 import time
 import string
 
-import bluebox
 
 def fit_circle_taubin(X, Y):
 

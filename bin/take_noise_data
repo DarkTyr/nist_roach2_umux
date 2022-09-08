@@ -7,8 +7,8 @@ import scipy.signal
 import sys, time, argparse
 import IPython
 
-import roach2_data as r2
-import dsp_interface
+from  umux import roach2_data as r2
+from  umux import dsp_interface
 
 def take_noise_data(dsp_name, npack, navg, fr, threshold = 0.1):
 
@@ -115,8 +115,8 @@ if __name__ == '__main__':
           24, 25, 26, 27,     29, 30, 31])
     '''
 
-    #good = r2.read_tune_file('experiment.cfg')['iv.good_channels']
-    good = np.arange(0,16)
+    good = r2.read_tune_file('experiment.cfg')['iv.good_channels']
+    #good = np.arange(0,32)
     plot(f, psd, auto, 1, good)
 
     if args.interactive:

@@ -1,0 +1,161 @@
+#!/usr/bin/env python
+
+import numpy as np
+from numpy import pi
+import pylab as pl
+import scipy.signal
+import sys, time, argparse, os
+import IPython
+
+from PyPDF2 import PdfFileMerger
+
+from  umux import roach2_data as r2
+from  umux import dsp_interface
+
+
+def take_data_arcs(args, tones, max_ch):
+    dsp = dsp_interface.get_dsp(args.dsp_name)
+
+    # go into mode 4, DDS mode and turn off centering
+    dsp.write_data_mode(4)
+    dsp.write_centering(False)
+    dsp.write_int('dac_select_qdr_ndds', 0)
+    dsp.write_int('bin_mix_select_qdr_ndds', 0)
+
+    # Only supports 128-Channel firmware!!!
+    fs = 2e6
+    samp_per_packet = dsp.read_int('data_channelSamp')
+    num_samp = args.num_fr/args.fr*fs
+    npack = int(np.ceil(1.0 * num_samp / samp_per_packet))
+    f_lo = tones['tone.f_lo']
+    
+    s21 = np.zeros((fs/args.fr, 128), dtype=np.complex128)
+    for ch in range(max_ch):
+        if tones['tone.enable'][ch] == 0:
+            continue
+
+        print('channel', ch)
+        
+        dsp.write_data_mode_channel(ch) 
+
+        fmult = 1.0
+        dsp.write_channel(ch, fmult,
+                          tones['tone.up_freq'][ch] - f_lo,
+                          tones['tone.amp'][ch],
+                          tones['tone.iq_rat'][ch],
+                          tones['tone.up_phase'][ch],
+                          tones['tone.up_offset'][ch],
+                          tones['tone.down_phase'][ch],
+                          tones['tone.down_offset'][ch])
+        dsp.reset_tones()
+
+        rd = dsp.take_data(npack, args.fr, fs)
+        (r,s,ss) = rd.coadd_by_ramp()
+        deltas = np.array(np.nonzero((rd.sync[1:] - rd.sync[:-1]) == -1))
+        if deltas.size == 0:
+            raise Exception('Missing Sync Bit', 'Sync bit value are all the same. Is the sync connected to the ROACH2?')
+        ramp_start = deltas[0][0] / rd.n_chan + 1
+        s21[:,ch] = np.roll(r, r.shape[0] - ramp_start, axis=0).reshape((s21.shape[0],))
+
+    np.savez(fname, s21=s21, max_ch=max_ch, num_fr=args.num_fr,
+             tone_file=args.tone_file, fr=args.fr, tones=tones)
+
+    return s21
+
+if __name__ == '__main__':
+
+    utime = int(time.time())
+
+    parser = argparse.ArgumentParser(description='Loop through all enabled channels, taking mode 4 data to get arcs')
+    parser.add_argument('dsp_name',
+                        type=str,
+                        help='Name of dsp interface to use')
+    parser.add_argument('num_fr',
+                        type=int,
+                        help='Number of flux ramp cycles to take')
+    parser.add_argument('tone_file',
+                        help='Tone File Name')
+    parser.add_argument('fr',
+                        type=float,
+                        help='Flux ramp frequency')
+    parser.add_argument('--load',
+                        help='Load data from previously recorded file')
+    parser.add_argument('--max_ch',
+                        help='Maximum channel number to process')
+    parser.add_argument('-i',
+                        dest='interactive',
+                        action='store_true',
+                        help='Enter interactive mode at end of script')
+    args = parser.parse_args()
+
+    if args.load == None:
+        fname = '%d_arcs' % (utime)
+        print fname
+        if args.max_ch is None:
+            max_ch = 128
+        else:
+            max_ch = int(args.max_ch)
+        tones = r2.read_tune_file(args.tone_file)
+        s21 = take_data_arcs(args, tones, max_ch)
+    else:
+        data = np.load(args.load)
+        s21=data['s21']
+        max_ch=data['max_ch']
+        num_fr=data['num_fr']
+        tone_file=data['tone_file']
+        fr=data['fr']
+        tones=data['tones'][()]
+
+    x0 = np.zeros(128)
+    y0 = np.zeros(128)
+    rr = np.zeros(128)
+    s21_rot = np.zeros_like(s21)
+    ang = np.zeros_like(s21, dtype=np.float64)
+    for ch in range(max_ch):
+        if tones['tone.enable'][ch] == 0:
+            continue
+
+        (x0[ch], y0[ch], rr[ch], _, _) = r2.fit_circle(np.real(s21[:,ch]), np.imag(s21[:,ch]), 'taubin')
+        s21_rot[:,ch] = s21[:,ch] * (-x0[ch] + 1j*y0[ch]) + x0[ch]**2 + y0[ch]**2
+    
+        ang[:,ch] = np.angle(s21_rot[:,ch])
+
+    if args.interactive:
+        pl.ion()
+        
+        for ch in range(max_ch):
+            if ch % 8 == 0:
+                pl.figure(ch//8+1)
+                pl.gcf().set_size_inches(8.5, 8.0, forward=True)
+            
+            if tones['tone.enable'][ch] == 1:
+                pl.subplot(4, 4, 1 + 2*(ch % 8))
+                pl.plot(np.real(s21[:,ch]), np.imag(s21[:,ch]), '-b')
+                aa = np.arange(0,2*np.pi,0.001)
+                xvals = x0[ch] + rr[ch] * np.cos(aa)
+                yvals = y0[ch] + rr[ch] * np.sin(aa)
+                pl.plot(xvals, yvals, '--b')
+                pl.plot(0, 0, '+k')
+                pl.title('Ch %d' % ch)
+                pl.axis('equal')
+            
+                pl.subplot(4, 4, 2 + 2*(ch % 8))
+                pl.plot(np.arange(len(ang[:,ch])), ang[:,ch])
+                pl.title('%.2f MHz' % (tones['tone.up_freq'][ch]))
+
+            if ch % 8 == 7:
+                pl.tight_layout(True)
+                pl.savefig('%s.%02d.pdf' % (args.load[:-4], ch//8 + 1))
+
+        x = [a for a in os.listdir('.') if a.startswith(args.load[:-4]) and a.endswith(".pdf")]
+        x.sort()
+        merger = PdfFileMerger()
+        for pdf in x:
+            merger.append(open("%s" % (pdf), 'rb'))
+        with open("%s.all.pdf" % (args.load[:-4]), "wb") as fout:
+            merger.write(fout)
+
+        for pdf in x:
+            os.remove(pdf)
+ 
+        IPython.embed()

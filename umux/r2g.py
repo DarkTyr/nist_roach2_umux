@@ -678,14 +678,14 @@ class R2Gui(QMainWindow):
             QMessageBox.critical(self, 'Calibration file has not been specified.', 'Calibration file has not been specified. Please go to the "IQ Calibration" tab and choose it')
             return
 
-        (calib_offset, calib_power, _, _) = calibrate_iq.load_calibration(self.calib_filename)
+        (calib_offset, calib_amp, _, _) = calibrate_iq.load_calibration(self.calib_filename)
         for k in xrange(self.num_ch):
             f_lo = self.ui.tb_lo.value()/1e3
             if self.tone_enable[k].isChecked():
                 f_rf = self.tone_up_freq[k].value()/1e3
                 offset = calib_offset(f_lo, f_rf - f_lo)
                 self.tone_up_phase[k].setValue(offset)
-                (amp, _) = calib_power(f_lo, f_rf - f_lo, self.ui.sb_calib_tone_power.value())
+                (amp, _) = calib_amp(f_lo, f_rf - f_lo, self.ui.sb_calib_tone_power.value())
                 if self.get_fw_type() == dsp_interface.FW_128_CHAN: # xxx relevant for full bw?
                     self.tone_amp[k].setValue(amp)
                 else:
