@@ -1558,7 +1558,7 @@ class R2_32ChannelPFB(object):
     def generate_IQ(self, ch_num, fmult, freq, amp, IQ_rat, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset, round_method='around'):
         '''private helper'''
         t_qdr = np.linspace(0, 2**21-1, 2**21)
-        t_mix = np.linspace(0, 2**21/128-1, 2**21/128)
+        t_mix = np.linspace(0, 2**21/self.nchan-1, 2**21/self.nchan)
         I_dac = np.zeros_like(t_qdr)
         Q_dac = np.zeros_like(t_qdr)
         I_mix = np.zeros(2**21)
@@ -1587,8 +1587,8 @@ class R2_32ChannelPFB(object):
             Q_dac += amp_Q * np.sin(2 * np.pi * f_dac * t_qdr/512e6 + (up_phase_offset[k] + up_iq_delta[k])/180 * np.pi)
             
             for i in xrange(2**21/128):
-                I_mix[i*128+ch_num[k]] = np.cos(2 * np.pi * f_ddc_mix * t_mix[i]/2e6 + (down_phase_offset[k])/180 * np.pi)
-                Q_mix[i*128+ch_num[k]] = np.sin(2 * np.pi * f_ddc_mix * t_mix[i]/2e6 + (down_phase_offset[k] + down_iq_delta[k])/180 * np.pi)
+                I_mix[i*self.nchan+ch_num[k]] = np.cos(2 * np.pi * f_ddc_mix * t_mix[i]/(512/self.nbins*1e6) + (down_phase_offset[k])/180 * np.pi)
+                Q_mix[i*self.nchan+ch_num[k]] = np.sin(2 * np.pi * f_ddc_mix * t_mix[i]/(512/self.nbins*1e6) + (down_phase_offset[k] + down_iq_delta[k])/180 * np.pi)
             
         def round(v, lim):
             v *= lim
@@ -1609,6 +1609,7 @@ class R2_32ChannelPFB(object):
         # We use 2**14 here instead of 2**15 to keep the overall size of the
         # resonance arc within the bit depth of the the bin mix. John Gard
         # can explain this better.
+        # TODO: But can I explain this?
         I_mix = round(I_mix, 2**14-2)
         Q_mix = round(Q_mix, 2**14-2)
 
@@ -1784,7 +1785,7 @@ class R2_32ChannelPFB(object):
             flags = 0x0016
         elif mode == 2: # post-pfb, up to 64 channels
             numChannels = self.read_number_of_channels_streamed()
-            if numChannels < 1 or numChannels > 32:
+            if numChannels < 1 or numChannels > self.nchan:
                 raise Exception('%d channels set to stream but must have 1 - 64')
             flags = 0x0016
         elif mode == 3: # arctan1, up to 128 channels
