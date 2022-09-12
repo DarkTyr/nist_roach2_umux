@@ -1586,9 +1586,9 @@ class R2_32ChannelPFB(object):
             I_dac += amp_I * np.cos(2 * np.pi * f_dac * t_qdr/512e6 + (up_phase_offset[k])/180 * np.pi)
             Q_dac += amp_Q * np.sin(2 * np.pi * f_dac * t_qdr/512e6 + (up_phase_offset[k] + up_iq_delta[k])/180 * np.pi)
             
-            for i in xrange(2**21/128):
-                I_mix[i*self.nchan+ch_num[k]] = np.cos(2 * np.pi * f_ddc_mix * t_mix[i]/(512/self.nbins*1e6) + (down_phase_offset[k])/180 * np.pi)
-                Q_mix[i*self.nchan+ch_num[k]] = np.sin(2 * np.pi * f_ddc_mix * t_mix[i]/(512/self.nbins*1e6) + (down_phase_offset[k] + down_iq_delta[k])/180 * np.pi)
+            for i in xrange(2**21/self.nchan):
+                I_mix[i*self.nchan+ch_num[k]] = np.cos(2 * np.pi * f_ddc_mix * t_mix[i]/(512/self.nbins*1e6*2) + (down_phase_offset[k])/180 * np.pi)
+                Q_mix[i*self.nchan+ch_num[k]] = np.sin(2 * np.pi * f_ddc_mix * t_mix[i]/(512/self.nbins*1e6*2) + (down_phase_offset[k] + down_iq_delta[k])/180 * np.pi)
             
         def round(v, lim):
             v *= lim
@@ -1642,10 +1642,9 @@ class R2_32ChannelPFB(object):
         print('end QDR0 write')
 
 
-        lut_out0 = self.fpga.read('qdr0_memory', 2**22, 0)
-        lut_out1 = self.fpga.read('qdr0_memory', 2**22, 2**22)
-
-        print(lut_out0 == lut_packed[:2**22], lut_out1 == lut_packed[2**22:])
+        # lut_out0 = self.fpga.read('qdr0_memory', 2**22, 0)
+        # lut_out1 = self.fpga.read('qdr0_memory', 2**22, 2**22)
+        # print(lut_out0 == lut_packed[:2**22], lut_out1 == lut_packed[2**22:])
 
         lut_packed = ''
         for i in range(len(I_mix)/2):
