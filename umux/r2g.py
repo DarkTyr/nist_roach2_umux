@@ -1293,7 +1293,7 @@ class R2Gui(QMainWindow):
                 Pxx = Pxx[F.argsort()]
                 F.sort()
 
-                if not (Pxx <= 0).all():
+                if not (Pxx < 0).any():
                     #print('take_data fft', Pxx)
                     if data_mode == 0:
                         if mode0_phi0:
@@ -1307,7 +1307,7 @@ class R2Gui(QMainWindow):
                         plot_widget.figure.axes.semilogy(F/1e6, Pxx, linespec)
                         plot_widget.set_labels('Frequency (MHz)', 'Power Spectrum (/Hz)', '%s FFT' % title)
                 else:
-                    print("Not plotting FFT because all values are zero")
+                    print("Not plotting FFT because a value was below zero")
 
             else:
                 if np.iscomplexobj(data):
