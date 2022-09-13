@@ -52,6 +52,8 @@ def read_firmware_type(dsp_name):
             return FW_32_CHAN_FULL
         elif (ver == 22):
             return FW_32_PFB
+        elif (ver == 14):
+            return FW_128_CHAN
     except:
         pass
     
