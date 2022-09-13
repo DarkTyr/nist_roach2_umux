@@ -1177,7 +1177,7 @@ class R2Gui(QMainWindow):
                 fs = 256e6
             else:
                 raise Exception('Unknown data mode: %d' % data_mode)
-        if self.get_fw_type() == dsp_interface.FW_32_PFB:
+        elif self.get_fw_type() == dsp_interface.FW_32_PFB:
             if data_mode == 0: # FRDM
                 fs = 4e6 # not quite right?
                 frdm_bits = 13
@@ -1293,7 +1293,7 @@ class R2Gui(QMainWindow):
                 Pxx = Pxx[F.argsort()]
                 F.sort()
 
-                if not (Pxx < 0).any():
+                if not (Pxx <= 0).any():
                     #print('take_data fft', Pxx)
                     if data_mode == 0:
                         if mode0_phi0:
