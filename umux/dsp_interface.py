@@ -1605,15 +1605,15 @@ class R2_32ChannelPFB(object):
         print('num clipped I %d (%f %%) ' % (I_clipped, 100.0 * I_clipped/len(I_dac)))
         print('num clipped Q %d (%f %%) ' % (Q_clipped, 100.0 * Q_clipped/len(Q_dac)))
         
-        I_dac = round(I_dac, 2**15-2)
-        Q_dac = round(Q_dac, 2**15-2)
+        I_dac = round(I_dac, 2**15-1)
+        Q_dac = round(Q_dac, 2**15-1)
 
         # We use 2**14 here instead of 2**15 to keep the overall size of the
         # resonance arc within the bit depth of the the bin mix. John Gard
         # can explain this better.
         # TODO: But can I explain this?
-        I_mix = round(I_mix, 2**14-2)
-        Q_mix = round(Q_mix, 2**14-2)
+        I_mix = round(I_mix, 2**15-1)
+        Q_mix = round(Q_mix, 2**15-1)
 
         return (I_dac, Q_dac, I_mix, Q_mix)
 
