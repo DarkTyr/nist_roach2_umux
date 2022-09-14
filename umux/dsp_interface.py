@@ -1611,7 +1611,8 @@ class R2_32ChannelPFB(object):
         # We use 2**14 here instead of 2**15 to keep the overall size of the
         # resonance arc within the bit depth of the the bin mix. John Gard
         # can explain this better.
-        # TODO: But can I explain this?
+        # TODO: But can I explain this? Will have to use on a cryostat to verify
+        # A hint here is that the DDS is full range 16 bit
         I_mix = round(I_mix, 2**15-1)
         Q_mix = round(Q_mix, 2**15-1)
 
@@ -1775,24 +1776,24 @@ class R2_32ChannelPFB(object):
         packetType = 0x00
         packetVersion = 0x00
 
-        if mode == 0: # FRDM, always all 128 channels
+        if mode == 0: # FRDM, always all 32 channels
             numChannels = self.nchan
             flags = 0x0005
             packetVersion = 0x01
-        elif mode == 1: # accumulator output, up to 128 channels
+        elif mode == 1: # accumulator output, up to 32 channels
             numChannels = self.read_number_of_channels_streamed()
             if numChannels < 1 or numChannels > self.nchan:
                 raise Exception('%d channels set to stream but must have 1 - 32')
             flags = 0x0016
-        elif mode == 2: # post-pfb, up to 64 channels
+        elif mode == 2: # post-pfb, up to 16 channels
             numChannels = self.read_number_of_channels_streamed()
             if numChannels < 1 or numChannels > self.nchan:
-                raise Exception('%d channels set to stream but must have 1 - 64')
+                raise Exception('%d channels set to stream but must have 1 - 16')
             flags = 0x0016
-        elif mode == 3: # arctan1, up to 128 channels
+        elif mode == 3: # arctan1, up to 32 channels
             numChannels = self.read_number_of_channels_streamed()
             if numChannels < 1 or numChannels > self.nchan:
-                raise Exception('%d channels set to stream but must have 1 - 128')
+                raise Exception('%d channels set to stream but must have 1 - 32')
             flags = 0x0005
         elif mode == 4: # post bin-mix, post-fir, 1 channel only
             # xxx should we check or report value of register indicating which channel?
@@ -1899,8 +1900,10 @@ class R2_32ChannelPFB(object):
         '''The FFT rails when in direct loop back and a 0.25 scale for one tone.'''
         '''bits indicate which FFT butterflies get bit shifts'''
         # TODO: Can probably change this since we lost a stage in the FFT
-        self.write_int('pfb_fft_shift0', 0x2c)
-        self.write_int('pfb_fft_shift1', 0x2c)
+        # self.write_int('pfb_fft_shift0', 0x2c)
+        # self.write_int('pfb_fft_shift1', 0x2c)
+        self.write_int('pfb_fft_shift0', 0x00)
+        self.write_int('pfb_fft_shift1', 0x00)
         
         '''Pulse free running sync to syncronize the PFB, FFT, bin_buffer counters, QDR1_address counter'''
         self.write_int('free_run_sync', 0)
@@ -1909,8 +1912,8 @@ class R2_32ChannelPFB(object):
 
         self.write_data_mode(5)
 
-        self.fpga.write_int('bin_mix_enable', 1)
-        self.fpga.write_int('fine_fir_enable', 1)
+        self.fpga.write_int('bin_mix_enable', 0)
+        self.fpga.write_int('fine_fir_enable', 0)
 
         self.write_demodulation(31, 15, 128e3)
         print('Initialization Complete')
@@ -1926,6 +1929,7 @@ class R2_32ChannelPFB(object):
         self.write_int('center_translate_wr_en', 1)
         self.write_int('center_translate_wr_en', 0)
 
+        # TODO: Verify rotate scaling actually works with real data
         if (x_not == 0):
             x_rot = 0
         else:
