@@ -1651,8 +1651,8 @@ class R2_32ChannelPFB(object):
 
         lut_packed = ''
         for i in range(len(I_mix)/2):
-            I_temp0 = struct.pack('>h', 0)
-            Q_temp0 = struct.pack('>h', 0)
+            I_temp0 = struct.pack('>h', I_mix[i])
+            Q_temp0 = struct.pack('>h', Q_mix[i])
             I_temp1 = struct.pack('>h', I_mix[i])
             Q_temp1 = struct.pack('>h', Q_mix[i])
             # The firmware reads from the QDR in 8-bytes chunks.
@@ -1691,10 +1691,10 @@ class R2_32ChannelPFB(object):
             self.write_int('bin_buffer_addr', addr)
             self.write_int('bin_buffer_wr_en', 1)
 
-        # Now write now BRAM value
+        # Now write new BRAM value
         for k in xrange(len(freq)):
             (_, _, pfb_bin) = self.calculate_freqs(fmult, freq[k])
-            bin_buffer_din = (pfb_bin & 0x1FF) | 1 << 9
+            bin_buffer_din = (pfb_bin & 0x7F) | 1 << 9
             self.write_int('bin_buffer_din', bin_buffer_din)
             self.write_int('bin_buffer_addr', ch_num[k])
             self.write_int('bin_buffer_wr_en', 0)
