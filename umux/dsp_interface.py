@@ -1624,7 +1624,7 @@ class R2_32ChannelPFB(object):
         # Setup QDR for DAC and DDC mix
         #
         (I_dac, Q_dac, I_mix, Q_mix) = self.generate_IQ(ch_num, fmult, freq, amp, IQ_rat, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset)
-        len_compare = 64
+        len_compare = 64*8
         lut_packed = ''
         for i in range(len(I_dac)/2):
             I_temp0 = struct.pack('>h', I_dac[2 * i])
@@ -1645,10 +1645,12 @@ class R2_32ChannelPFB(object):
         print('end QDR0 write')
 
         lut_out0 = self.fpga.read('qdr0_memory', len_compare, 0)
-        print("QDR0: samples 0-31 bytes")
+        print("QDR0:")
         print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_out0))
-        print("Expected: samples 0-31bytes")
+        print("Expected:")
         print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_packed[:len_compare]))
+        print("Does lut_packed == lut_out0")
+        print(lut_packed == lut_out0)
         # lut_out0 = self.fpga.read('qdr0_memory', 2**22, 0)
         # lut_out1 = self.fpga.read('qdr0_memory', 2**22, 2**22)
         # print(lut_out0 == lut_packed[:2**22], lut_out1 == lut_packed[2**22:])
@@ -1680,10 +1682,12 @@ class R2_32ChannelPFB(object):
         self.write_int('bin_mix_select_qdr_ndds', 1)
 
         lut_out0 = self.fpga.read('qdr1_memory', len_compare, 0)
-        print("QDR1: samples 0-31 bytes")
+        print("QDR1:")
         print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_out0))
-        print("Expected: samples 0-31 bytes")
+        print("Expected:")
         print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_packed[:len_compare]))
+        print("Does lut_packed == lut_out0")
+        print(lut_packed == lut_out0)
 
         self.write_bram(ch_num, fmult, freq)
 
