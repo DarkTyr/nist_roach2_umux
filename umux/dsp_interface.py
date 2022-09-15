@@ -1464,7 +1464,7 @@ class R2_32ChannelPFB(object):
         self.dsp_name = dsp_name
         self.fpga = get_fpga(self.dsp_name)
         self.qdr0 = qdr.Qdr(self.fpga, 'qdr0', 256e6)
-        self.qdr1 = qdr.Qdr(self.fpga, 'qdr1', 256e6)
+        self.qdr1 = qdr.Qdr(self.fpga, 'qdr2', 256e6)
         self._const_sampleRate = 256.0  # Msps
         self._const_dac_dds_bitwidth = 24
         self.nchan = 32
@@ -1666,10 +1666,10 @@ class R2_32ChannelPFB(object):
             # 0, 0, I, Q.
             lut_packed += Q_temp1 + I_temp1 + Q_temp0 + I_temp0
 
-        print('begin QDR1 write')
+        print('begin QDR2 write')
         self.write_int('bin_mix_qdr_rd_en', 0)
-        self.fpga.write('qdr1_memory', lut_packed[:2**22], 0)
-        self.fpga.write('qdr1_memory', lut_packed[2**22:], 2**22)
+        self.fpga.write('qdr2_memory', lut_packed[:2**22], 0)
+        self.fpga.write('qdr2_memory', lut_packed[2**22:], 2**22)
         self.write_int('bin_mix_qdr_rd_en', 1)
         print('end QDR1 write')
         
@@ -1681,8 +1681,8 @@ class R2_32ChannelPFB(object):
         self.write_int('fine_fir_enable', 1)
         self.write_int('bin_mix_select_qdr_ndds', 1)
 
-        lut_out0 = self.fpga.read('qdr1_memory', len_compare, 0)
-        print("QDR1:")
+        lut_out0 = self.fpga.read('qdr2_memory', len_compare, 0)
+        print("QDR2:")
         print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_out0))
         print("Expected:")
         print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_packed[:len_compare]))
