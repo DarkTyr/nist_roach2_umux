@@ -1643,11 +1643,12 @@ class R2_32ChannelPFB(object):
         self.fpga.write('qdr0_memory', lut_packed[2**22:], 2**22)
         self.write_int('dac_qdr_enable', 1)
         print('end QDR0 write')
-	lut_out0 = self.fpga.read('qdr0_memory', len_compare, 0)
- 	print("QDR0: samples 0-31 bytes")
-	print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_out0))
- 	print("Expected: samples 0-31bytes")
-	print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_packed[:len_compare]))
+
+        lut_out0 = self.fpga.read('qdr0_memory', len_compare, 0)
+        print("QDR0: samples 0-31 bytes")
+        print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_out0))
+        print("Expected: samples 0-31bytes")
+        print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_packed[:len_compare]))
         # lut_out0 = self.fpga.read('qdr0_memory', 2**22, 0)
         # lut_out1 = self.fpga.read('qdr0_memory', 2**22, 2**22)
         # print(lut_out0 == lut_packed[:2**22], lut_out1 == lut_packed[2**22:])
@@ -1667,8 +1668,8 @@ class R2_32ChannelPFB(object):
         self.write_int('bin_mix_qdr_rd_en', 0)
         self.fpga.write('qdr1_memory', lut_packed[:2**22], 0)
         self.fpga.write('qdr1_memory', lut_packed[2**22:], 2**22)
-	lut_out0 = self.fpga.read('qdr0_memory', len_compare, 0)
         self.write_int('bin_mix_qdr_rd_en', 1)
+        print('end QDR1 write')
         
         self.write_int('free_run_sync', 0)
         self.write_int('free_run_sync', 1)
@@ -1677,15 +1678,16 @@ class R2_32ChannelPFB(object):
         self.write_int('bin_mix_enable', 1)
         self.write_int('fine_fir_enable', 1)
         self.write_int('bin_mix_select_qdr_ndds', 1)
-        print('end QDR1 write')
- 	print("QDR1: samples 0-31 bytes")
-	print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_out0))
- 	print("Expected: samples 0-31 bytes")
-	print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_packed[:len_compare]))
+
+        lut_out0 = self.fpga.read('qdr1_memory', len_compare, 0)
+        print("QDR1: samples 0-31 bytes")
+        print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_out0))
+        print("Expected: samples 0-31 bytes")
+        print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_packed[:len_compare]))
 
         self.write_bram(ch_num, fmult, freq)
 
-	print("Write QDR Done")
+        print("Write QDR Done")
 
     def write_bram(self, ch_num, fmult, freq):
         #
