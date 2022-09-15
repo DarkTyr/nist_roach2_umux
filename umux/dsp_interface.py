@@ -1624,7 +1624,7 @@ class R2_32ChannelPFB(object):
         # Setup QDR for DAC and DDC mix
         #
         (I_dac, Q_dac, I_mix, Q_mix) = self.generate_IQ(ch_num, fmult, freq, amp, IQ_rat, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset)
-        
+        len_compare = 64
         lut_packed = ''
         for i in range(len(I_dac)/2):
             I_temp0 = struct.pack('>h', I_dac[2 * i])
@@ -1643,8 +1643,11 @@ class R2_32ChannelPFB(object):
         self.fpga.write('qdr0_memory', lut_packed[2**22:], 2**22)
         self.write_int('dac_qdr_enable', 1)
         print('end QDR0 write')
-
-
+	lut_out0 = self.fpga.read('qdr0_memory', len_compare, 0)
+ 	print("QDR0: samples 0-31 bytes")
+	print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_out0))
+ 	print("Expected: samples 0-31bytes")
+	print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_packed[:len_compare]))
         # lut_out0 = self.fpga.read('qdr0_memory', 2**22, 0)
         # lut_out1 = self.fpga.read('qdr0_memory', 2**22, 2**22)
         # print(lut_out0 == lut_packed[:2**22], lut_out1 == lut_packed[2**22:])
@@ -1664,6 +1667,7 @@ class R2_32ChannelPFB(object):
         self.write_int('bin_mix_qdr_rd_en', 0)
         self.fpga.write('qdr1_memory', lut_packed[:2**22], 0)
         self.fpga.write('qdr1_memory', lut_packed[2**22:], 2**22)
+	lut_out0 = self.fpga.read('qdr0_memory', len_compare, 0)
         self.write_int('bin_mix_qdr_rd_en', 1)
         
         self.write_int('free_run_sync', 0)
@@ -1674,8 +1678,14 @@ class R2_32ChannelPFB(object):
         self.write_int('fine_fir_enable', 1)
         self.write_int('bin_mix_select_qdr_ndds', 1)
         print('end QDR1 write')
+ 	print("QDR1: samples 0-31 bytes")
+	print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_out0))
+ 	print("Expected: samples 0-31 bytes")
+	print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_packed[:len_compare]))
 
         self.write_bram(ch_num, fmult, freq)
+
+	print("Write QDR Done")
 
     def write_bram(self, ch_num, fmult, freq):
         #
@@ -1902,8 +1912,8 @@ class R2_32ChannelPFB(object):
         # TODO: Can probably change this since we lost a stage in the FFT
         # self.write_int('pfb_fft_shift0', 0x2c)
         # self.write_int('pfb_fft_shift1', 0x2c)
-        self.write_int('pfb_fft_shift0', 0x00)
-        self.write_int('pfb_fft_shift1', 0x00)
+        self.write_int('pfb_fft_shift0', 0x0C)
+        self.write_int('pfb_fft_shift1', 0x0C)
         
         '''Pulse free running sync to syncronize the PFB, FFT, bin_buffer counters, QDR1_address counter'''
         self.write_int('free_run_sync', 0)
