@@ -1639,21 +1639,10 @@ class R2_32ChannelPFB(object):
         print('begin QDR0 write')
         self.write_int('dac_select_qdr_ndds', 1)  #Select the QDR as the DAC driver
         self.write_int('dac_qdr_enable', 0)  #Stop Reading to the QDR from the Firmware side
-        self.fpga.write('qdr0_memory', lut_packed[:2**22], 0)
-        self.fpga.write('qdr0_memory', lut_packed[2**22:], 2**22)
+        self.fpga.blindwrite('qdr0_memory', lut_packed[:2**22], 0)
+        self.fpga.blindwrite('qdr0_memory', lut_packed[2**22:], 2**22)
         self.write_int('dac_qdr_enable', 1)
         print('end QDR0 write')
-
-        lut_out0 = self.fpga.read('qdr0_memory', len_compare, 0)
-        print("QDR0:")
-        print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_out0))
-        print("Expected:")
-        print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_packed[:len_compare]))
-        print("Does lut_packed == lut_out0")
-        print(lut_packed == lut_out0)
-        # lut_out0 = self.fpga.read('qdr0_memory', 2**22, 0)
-        # lut_out1 = self.fpga.read('qdr0_memory', 2**22, 2**22)
-        # print(lut_out0 == lut_packed[:2**22], lut_out1 == lut_packed[2**22:])
 
         lut_packed = ''
         for i in range(len(I_mix)/2):
@@ -1668,10 +1657,10 @@ class R2_32ChannelPFB(object):
 
         print('begin QDR2 write')
         self.write_int('bin_mix_qdr_rd_en', 0)
-        self.fpga.write('qdr2_memory', lut_packed[:2**22], 0)
-        self.fpga.write('qdr2_memory', lut_packed[2**22:], 2**22)
+        self.fpga.blindwrite('qdr2_memory', lut_packed[:2**22], 0)
+        self.fpga.blindwrite('qdr2_memory', lut_packed[2**22:], 2**22)
         self.write_int('bin_mix_qdr_rd_en', 1)
-        print('end QDR1 write')
+        print('end QDR2 write')
         
         self.write_int('free_run_sync', 0)
         self.write_int('free_run_sync', 1)
@@ -1680,14 +1669,6 @@ class R2_32ChannelPFB(object):
         self.write_int('bin_mix_enable', 1)
         self.write_int('fine_fir_enable', 1)
         self.write_int('bin_mix_select_qdr_ndds', 1)
-
-        lut_out0 = self.fpga.read('qdr2_memory', len_compare, 0)
-        print("QDR2:")
-        print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_out0))
-        print("Expected:")
-        print(struct.unpack('>' + 'h'*(len(lut_out0)/2), lut_packed[:len_compare]))
-        print("Does lut_packed == lut_out0")
-        print(lut_packed == lut_out0)
 
         self.write_bram(ch_num, fmult, freq)
 
