@@ -1879,7 +1879,16 @@ class R2_32ChannelPFB(object):
         pass
     
     def list_registers(self):
-        return self.fpga.listdev()
+        regs = self.fpga.listdev()
+        if "qdr0_memory" in regs:
+            regs.remove("qdr0_memory")
+            regs.remove("qdr0_ctrl")
+
+        if "qdr2_memory" in regs:
+            regs.remove("qdr2_memory")
+            regs.remove("qdr2_ctrl")
+
+        return regs
 
     def read_int(self, name):
         return self.fpga.read_int(name)
