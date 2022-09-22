@@ -1465,10 +1465,10 @@ class R2_32ChannelPFB(object):
         self.fpga = get_fpga(self.dsp_name)
         self._const_sampleRate = 256.0  # Msps
         self._const_dac_dds_bitwidth = 24
-        self.nchan = 0
-        self.nbins = 0  # 2**7
-        self.dac_lut_len = 0
-        self.mix_lut_len = 0
+        self.nchan = 32
+        self.nbins = 128  # 2**7
+        self.dac_lut_len = 2**16
+        self.mix_lut_len = 2**15
 
     def read_number_of_channels(self):
         return self.nchan
