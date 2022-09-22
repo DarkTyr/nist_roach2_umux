@@ -1644,13 +1644,13 @@ class R2_32ChannelPFB(object):
             lut_packed_Q += Q_temp0 + Q_temp1
 
         print('begin DAC LUT I write')
-        self.write_int('dac_select_lut_ndds', 1)  #Select the LUT as the DAC driver
+        self.write_int('dac_select_qdr_ndds', 1)  #Select the LUT as the DAC driver
         self.write_int('dac_lut_enable', 0)  #Stop Reading to the LUT from the Firmware side
         self.fpga.blindwrite('dac_I_BRAM', lut_packed_I, 0)
         print('end DAC LUT I write')
         print('begin DAC LUT Q write')
         self.fpga.blindwrite('dac_Q_BRAM', lut_packed_Q, 0)
-        self.write_int('dac_lut_enable', 1)
+        self.write_int('dac_qdr_enable', 1)
         print('end DAC LUT I write')
 
         lut_packed_mix = ''
@@ -1670,7 +1670,7 @@ class R2_32ChannelPFB(object):
         
         self.write_int('bin_mix_enable', 1)
         self.write_int('fine_fir_enable', 1)
-        self.write_int('bin_mix_select_lut_ndds', 1)
+        self.write_int('bin_mix_select_qdr_ndds', 1)
 
         self.write_bram(ch_num, fmult, freq)
 
