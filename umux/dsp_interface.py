@@ -1918,7 +1918,7 @@ class R2_32ChannelPFB(object):
         self.mix_lut_len = self.fpga.read_int("firmware_mix_lut_len")
         self.nbins = self.fpga.read_int("firmware_fft_bins")
         self.nchan = self.fpga.read_int("firmware_num_chan")
-        self.dec_factor = self.fpga.read_int("firmware_chan_dev_factor")
+        self.dec_factor = self.fpga.read_int("firmware_chan_dec_factor")
 
         print('Initialization Complete')
 
