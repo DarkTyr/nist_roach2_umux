@@ -1645,7 +1645,7 @@ class R2_32ChannelPFB(object):
 
         print('begin DAC LUT I write')
         self.write_int('dac_select_qdr_ndds', 1)  #Select the LUT as the DAC driver
-        self.write_int('dac_lut_enable', 0)  #Stop Reading to the LUT from the Firmware side
+        self.write_int('dac_qdr_enable', 0)  #Stop Reading to the LUT from the Firmware side
         self.fpga.blindwrite('dac_I_BRAM', lut_packed_I, 0)
         print('end DAC LUT I write')
         print('begin DAC LUT Q write')
