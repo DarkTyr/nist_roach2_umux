@@ -1463,12 +1463,12 @@ class R2_32ChannelPFB(object):
     def __init__(self, dsp_name):
         self.dsp_name = dsp_name
         self.fpga = get_fpga(self.dsp_name)
-        self.qdr0 = qdr.Qdr(self.fpga, 'qdr0', 256e6)
-        self.qdr1 = qdr.Qdr(self.fpga, 'qdr2', 256e6)
         self._const_sampleRate = 256.0  # Msps
         self._const_dac_dds_bitwidth = 24
-        self.nchan = 32
-        self.nbins = 128  # 2**7
+        self.nchan = 0
+        self.nbins = 0  # 2**7
+        self.dac_lut_len = 0
+        self.mix_lut_len = 0
 
     def read_number_of_channels(self):
         return self.nchan
@@ -1547,7 +1547,16 @@ class R2_32ChannelPFB(object):
         return f_dac
 
     def get_base_fres(self):
-        return 512e6/2**21
+        if(self.dac_lut_len == 0):
+            print("Software wants Fres before asking firmware what the LUT length is")
+            return 512e6/512e6
+        else:
+            dac_fres = 512e6/self.dac_lut_len
+            mix_fres = 512e6/self.nbins*2/(self.mix_lut_len/self.nchan) # 2 is because there are two FFTs in parallel
+            if(dac_fres > mix_fres):
+                return dac_fres
+            else:
+                return mix_fres
     
     def calculate_freqs(self, fmult, freq):
         f_desired = freq*1e6
@@ -1559,11 +1568,11 @@ class R2_32ChannelPFB(object):
 
     def generate_IQ(self, ch_num, fmult, freq, amp, IQ_rat, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset, round_method='around'):
         '''private helper'''
-        t_qdr = np.linspace(0, 2**21-1, 2**21)
-        t_mix = np.linspace(0, 2**21/self.nchan-1, 2**21/self.nchan)
+        t_qdr = np.linspace(0, self.dac_lut_len - 1, self.dac_lut_len)
+        t_mix = np.linspace(0, self.mix_lut_len/self.nchan - 1, self.mix_lut_len/self.nchan)
         I_dac = np.zeros_like(t_qdr)
         Q_dac = np.zeros_like(t_qdr)
-        I_mix = np.zeros(2**21)
+        I_mix = np.zeros(self.dac_lut_len)
         Q_mix = np.zeros_like(I_mix)
         for k in xrange(len(ch_num)):
             (f_dac, f_ddc_mix, _) = self.calculate_freqs(fmult, freq[k])
@@ -1588,7 +1597,7 @@ class R2_32ChannelPFB(object):
             I_dac += amp_I * np.cos(2 * np.pi * f_dac * t_qdr/512e6 + (up_phase_offset[k])/180 * np.pi)
             Q_dac += amp_Q * np.sin(2 * np.pi * f_dac * t_qdr/512e6 + (up_phase_offset[k] + up_iq_delta[k])/180 * np.pi)
             
-            for i in xrange(2**21/self.nchan):
+            for i in xrange(self.mix_lut_len/self.nchan):
                 I_mix[i*self.nchan+ch_num[k]] = np.cos(2 * np.pi * f_ddc_mix * t_mix[i]/(512/self.nbins*1e6*2) + (down_phase_offset[k])/180 * np.pi)
                 Q_mix[i*self.nchan+ch_num[k]] = np.sin(2 * np.pi * f_ddc_mix * t_mix[i]/(512/self.nbins*1e6*2) + (down_phase_offset[k] + down_iq_delta[k])/180 * np.pi)
             
@@ -1613,8 +1622,8 @@ class R2_32ChannelPFB(object):
         # can explain this better.
         # TODO: But can I explain this? Will have to use on a cryostat to verify
         # A hint here is that the DDS is full range 16 bit
-        I_mix = round(I_mix, 2**15-1)
-        Q_mix = round(Q_mix, 2**15-1)
+        I_mix = round(I_mix, 2**14-1)
+        Q_mix = round(Q_mix, 2**14-1)
 
         return (I_dac, Q_dac, I_mix, Q_mix)
 
@@ -1624,43 +1633,36 @@ class R2_32ChannelPFB(object):
         # Setup QDR for DAC and DDC mix
         #
         (I_dac, Q_dac, I_mix, Q_mix) = self.generate_IQ(ch_num, fmult, freq, amp, IQ_rat, up_iq_delta, up_phase_offset, down_iq_delta, down_phase_offset)
-        len_compare = 64*8
-        lut_packed = ''
+        lut_packed_I = ''
+        lut_packed_Q = ''
         for i in range(len(I_dac)/2):
             I_temp0 = struct.pack('>h', I_dac[2 * i])
-            Q_temp0 = struct.pack('>h', Q_dac[2 * i])
             I_temp1 = struct.pack('>h', I_dac[2 * i + 1])
+            Q_temp0 = struct.pack('>h', Q_dac[2 * i])
             Q_temp1 = struct.pack('>h', Q_dac[2 * i + 1])
-            # The firmware reads from the QDR in 8-bytes chunks.
-            # Order of data within chunks is, from lsb to msb,
-            # I0, I1, Q0, Q1.
-            lut_packed += Q_temp1 + Q_temp0 + I_temp1 + I_temp0
+            lut_packed_I += I_temp0 + I_temp1
+            lut_packed_Q += Q_temp0 + Q_temp1
 
-        print('begin QDR0 write')
-        self.write_int('dac_select_qdr_ndds', 1)  #Select the QDR as the DAC driver
-        self.write_int('dac_qdr_enable', 0)  #Stop Reading to the QDR from the Firmware side
-        self.fpga.blindwrite('qdr0_memory', lut_packed[:2**22], 0)
-        self.fpga.blindwrite('qdr0_memory', lut_packed[2**22:], 2**22)
-        self.write_int('dac_qdr_enable', 1)
-        print('end QDR0 write')
+        print('begin DAC LUT I write')
+        self.write_int('dac_select_lut_ndds', 1)  #Select the LUT as the DAC driver
+        self.write_int('dac_lut_enable', 0)  #Stop Reading to the LUT from the Firmware side
+        self.fpga.blindwrite('dac_I_BRAM', lut_packed_I, 0)
+        print('end DAC LUT I write')
+        print('begin DAC LUT Q write')
+        self.fpga.blindwrite('dac_Q_BRAM', lut_packed_Q, 0)
+        self.write_int('dac_lut_enable', 1)
+        print('end DAC LUT I write')
 
-        lut_packed = ''
+        lut_packed_mix = ''
         for i in range(len(I_mix)/2):
             I_temp0 = struct.pack('>h', I_mix[i])
             Q_temp0 = struct.pack('>h', Q_mix[i])
-            I_temp1 = struct.pack('>h', I_mix[i])
-            Q_temp1 = struct.pack('>h', Q_mix[i])
-            # The firmware reads from the QDR in 8-bytes chunks.
-            # Order of data within chunks is, from lsb to msb,
-            # 0, 0, I, Q.
-            lut_packed += Q_temp1 + I_temp1 + Q_temp0 + I_temp0
 
-        print('begin QDR2 write')
-        self.write_int('bin_mix_qdr_rd_en', 0)
-        self.fpga.blindwrite('qdr2_memory', lut_packed[:2**22], 0)
-        self.fpga.blindwrite('qdr2_memory', lut_packed[2**22:], 2**22)
-        self.write_int('bin_mix_qdr_rd_en', 1)
-        print('end QDR2 write')
+            lut_packed_mix += Q_temp0 + I_temp0
+
+        print('begin LUT Mix write')
+        self.fpga.blindwrite('bin_mix_lut_BRAM', lut_packed_mix, 0)
+        print('end LUT Mix write')
         
         self.write_int('free_run_sync', 0)
         self.write_int('free_run_sync', 1)
@@ -1668,11 +1670,11 @@ class R2_32ChannelPFB(object):
         
         self.write_int('bin_mix_enable', 1)
         self.write_int('fine_fir_enable', 1)
-        self.write_int('bin_mix_select_qdr_ndds', 1)
+        self.write_int('bin_mix_select_lut_ndds', 1)
 
         self.write_bram(ch_num, fmult, freq)
 
-        print("Write QDR Done")
+        print("Write LUTs Done")
 
     def write_bram(self, ch_num, fmult, freq):
         #
@@ -1861,14 +1863,6 @@ class R2_32ChannelPFB(object):
     
     def list_registers(self):
         regs = self.fpga.listdev()
-        if "qdr0_memory" in regs:
-            regs.remove("qdr0_memory")
-            regs.remove("qdr0_ctrl")
-
-        if "qdr2_memory" in regs:
-            regs.remove("qdr2_memory")
-            regs.remove("qdr2_ctrl")
-
         return regs
 
     def read_int(self, name):
@@ -1888,10 +1882,6 @@ class R2_32ChannelPFB(object):
         '''Reset the DACs for proper operation'''
         self.write_int('reset_dac', 1)
         self.write_int('reset_dac', 0)
-
-        '''Calibrate both of the QDR memory banks'''
-        self.qdr0.qdr_cal(verbosity=1)
-        self.qdr1.qdr_cal(verbosity=1)
 
         '''Get the Tengbe ready'''
         (dest_ip_str, dest_port, source_ip_str, source_port) = get_udp_config(self.dsp_name)
@@ -1922,6 +1912,14 @@ class R2_32ChannelPFB(object):
         self.fpga.write_int('fine_fir_enable', 0)
 
         self.write_demodulation(31, 15, 128e3)
+        
+        '''Read firmware parameters'''
+        self.dac_lut_len = self.fpga.read_int("firmware_dac_lut_len")
+        self.mix_lut_len = self.fpga.read_int("firmware_mix_lut_len")
+        self.nbins = self.fpga.read_int("firmware_fft_bins")
+        self.nchan = self.fpga.read_int("firmware_num_chan")
+        self.dec_factor = self.fpga.read_int("firmware_chan_dev_factor")
+
         print('Initialization Complete')
 
     # Copied from roach2_32channel module because slightly different than 32-channel case
