@@ -87,7 +87,7 @@ def read_firmware_type(dsp_name):
 def get_dsp(dsp_name, fw_type=None):
     if fw_type is None:
         fw_type = read_firmware_type(dsp_name)
-    if fw_type == FW_128_CHAN:
+    elif fw_type == FW_128_CHAN:
         return R2_128Channel(dsp_name)
     elif fw_type == FW_32_CHAN:
         return R2_32Channel(dsp_name)
