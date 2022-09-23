@@ -1909,8 +1909,8 @@ class R2_32ChannelPFB(object):
         
         '''Set ADC/DAC Flip from config file'''
         (adc_flip, dac_flip) = get_fw_config(self.dsp_name)
-        self.write_int("dac_flipIQ", dac_flip)
-        self.write_int("adc_flipIQ", adc_flip)
+        self.write_int("dac_flip_IQ", dac_flip)
+        self.write_int("adc_flip_IQ", adc_flip)
 
         '''The FFT rails when in direct loop back and a 0.25 scale for one tone.'''
         '''bits indicate which FFT butterflies get bit shifts'''
