@@ -8,6 +8,8 @@ dsp1.udp.source.ip=192.168.4.13
 dsp1.udp.source.port=60000
 dsp1.phasematrix=phasematrix1
 dsp1.calib=/data/umux/calib/calib.2016-11-23.npz
+dsp1.adc.flip=0
+dsp1.dac.flip=0
 
 dsp2.katcp.ip=192.168.0.136
 dsp2.katcp.port=7147
@@ -17,3 +19,5 @@ dsp2.udp.source.ip=192.168.3.13
 dsp2.udp.source.port=60000
 dsp2.phasematrix=phasematrix1
 dsp2.calib=/data/umux/calib/calib.2016-12-13.npz
+dsp2.adc.flip=0
+dsp2.dac.flip=0

@@ -124,6 +124,20 @@ def get_udp_config(dsp_name):
     udp_source_port   = config['%s.udp.source.port' % dsp_name]
     return (udp_dest_ip, udp_dest_port, udp_source_ip, udp_source_port)
 
+def get_fw_config(dsp_name):
+    dsp_name = string.lower(str(dsp_name))
+    config = r2.read_tune_file('/etc/dsprc')
+    try:
+        adc_flip = config['%s.adc.flip' % dsp_name]
+    except:
+        adc_flip = 0
+
+    try:
+        dac_flip = config['%s.dac.flip' % dsp_name]
+    except:
+        dac_flip = 0
+        
+    return (adc_flip, dac_flip)   
 
 def default_calib_filename(dsp_name):
     dsp_name = string.lower(str(dsp_name))
