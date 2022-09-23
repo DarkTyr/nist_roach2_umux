@@ -1502,10 +1502,10 @@ class R2_32ChannelPFB(object):
         # sent in alternating 512 MHz clock cycles. This allows us to generate
         # tones with the DDSs up to 256 MHz. But you must apply a
         # frequency-dependent phase offset between them.
-        pinc_dac = int(-f_dac/1e6 * 2**self._const_dac_dds_bitwidth / self._const_sampleRate)
-        pinc_ddc = int(-f_ddc_mix/1e6 * 2**self._const_dac_dds_bitwidth / self._const_sampleRate)
+        pinc_dac = int(f_dac/1e6 * 2**self._const_dac_dds_bitwidth / self._const_sampleRate)
+        pinc_ddc = int(f_ddc_mix/1e6 * 2**self._const_dac_dds_bitwidth / self._const_sampleRate)
 
-        step_phase = 180.0*(-f_dac/1e6)/self._const_sampleRate 
+        step_phase = 180.0*(f_dac/1e6)/self._const_sampleRate 
         poff_dac_I0 = int(dac_theta_I * 2**self._const_dac_dds_bitwidth / 360)
         poff_dac_I1 = int((dac_theta_I + step_phase) * 2**self._const_dac_dds_bitwidth / 360)
         poff_dac_Q0 = int(dac_theta_Q * 2**self._const_dac_dds_bitwidth / 360)
