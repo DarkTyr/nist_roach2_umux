@@ -136,7 +136,7 @@ def get_fw_config(dsp_name):
         dac_flip = config['%s.dac.flip' % dsp_name]
     except:
         dac_flip = 0
-        
+
     return (adc_flip, dac_flip)   
 
 def default_calib_filename(dsp_name):
@@ -1907,6 +1907,11 @@ class R2_32ChannelPFB(object):
         self.write_int('tengbe_dest_port', dest_port)
         time.sleep(7)  # sleep for a bit so it can build the routing table
         
+        '''Set ADC/DAC Flip from config file'''
+        (adc_flip, dac_flip) = get_fw_config(self.dsp_name)
+        self.write_int("dac_flipIQ", dac_flip)
+        self.write_int("adc_flipIQ", adc_flip)
+
         '''The FFT rails when in direct loop back and a 0.25 scale for one tone.'''
         '''bits indicate which FFT butterflies get bit shifts'''
         # TODO: Can probably change this since we lost a stage in the FFT
