@@ -115,13 +115,14 @@ if __name__ == '__main__':
           16, 17, 18, 19, 20, 21, 22, 23,
           24, 25, 26, 27,     29, 30, 31])
     '''
-
+    print(psd)
     try:
         good = r2.read_tune_file('experiment.cfg')['iv.good_channels']
     except:
         print("experiment.cfg not found, showing all channels")
-        good = psd.shape()[1]
+        good = np.arange(0,32)
     #good = np.arange(0,32)
+    
     plot(f, psd, auto, 1, good)
 
     if args.interactive:
