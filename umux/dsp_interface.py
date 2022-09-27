@@ -1901,9 +1901,9 @@ class R2_32ChannelPFB(object):
         (dest_ip_str, dest_port, source_ip_str, source_port) = get_udp_config(self.dsp_name)
         print("dsprc " + str(firmware))
         print("    source_ip : " + source_ip_str)
-        print("  source_port : " + source_port)
+        print("  source_port : " + str(source_port))
         print("  dest_ip_str : " + dest_ip_str)
-        print("    dest_port : " + dest_port)
+        print("    dest_port : " + str(dest_port))
 
         dest_ip = struct.unpack("!L", socket.inet_aton(dest_ip_str))[0]
         source_ip = struct.unpack("!L", socket.inet_aton(source_ip_str))[0]
