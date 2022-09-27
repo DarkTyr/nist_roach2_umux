@@ -1899,7 +1899,8 @@ class R2_32ChannelPFB(object):
 
         '''Get the Tengbe ready'''
         (dest_ip_str, dest_port, source_ip_str, source_port) = get_udp_config(self.dsp_name)
-        print("dsprc " + str(firmware))
+        print("dsprc " + str(self.dsp_name))
+        print(" Firmware Bof : " + str(firmware))
         print("    source_ip : " + source_ip_str)
         print("  source_port : " + str(source_port))
         print("  dest_ip_str : " + dest_ip_str)
@@ -1915,7 +1916,7 @@ class R2_32ChannelPFB(object):
         
         '''Set ADC/DAC Flip from config file'''
         (adc_flip, dac_flip) = get_fw_config(self.dsp_name)
-        print("dsprc " + str(firmware))
+        print("dsprc " + str(self.dsp_name))
         print("  dac_flip_IQ : " + str(dac_flip))
         print("  adc_flip_IQ : " + str(adc_flip))
         self.write_int("dac_flip_IQ", dac_flip)
