@@ -1322,6 +1322,9 @@ class R2Gui(QMainWindow):
         elif self.get_fw_type() == dsp_interface.FW_32_PFB and data_mode == 4:
             update_plot(self.ui.plot_data1, rd.data[:num_samp,0], False, False, 'After Bin Mix')
             update_plot(self.ui.plot_data2, rd.data[:num_samp,0], True, False, 'After Bin Mix')
+        elif self.get_fw_type() == dsp_interface.FW_128_PFB and data_mode == 4:
+            update_plot(self.ui.plot_data1, rd.data[:num_samp,0], False, False, 'After Bin Mix')
+            update_plot(self.ui.plot_data2, rd.data[:num_samp,0], True, False, 'After Bin Mix')
         elif self.get_fw_type() in [dsp_interface.FW_16_CHAN_FULL, dsp_interface.FW_32_CHAN_FULL] and data_mode == 4:
             update_plot(self.ui.plot_data1, rd.data[:num_samp,0], False, False, 'Mode 4 Channel %d' % (self.ui.sb_streaming_channel.value()))
             update_plot(self.ui.plot_data2, rd.data[:num_samp,0], True, False, 'Mode 4 Channel %d' % (self.ui.sb_streaming_channel.value()))
