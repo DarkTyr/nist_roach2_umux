@@ -1884,7 +1884,9 @@ class R2_32ChannelPFB(object):
         #print('dsp.write_int', name, value)
         self.fpga.write_int(name, value)
 
-    def take_data(self, npack, fr, fs=2e6, twos=True):
+    def take_data(self, npack, fr, fs=8e6, twos=True):
+        if(fr == 0):
+            raise Exception("Please set a flux ramp frequency in the GUI")
         return take_data(self.dsp_name, npack, fr, fs=fs, twos=twos)
 
     def power_up(self, firmware):
@@ -2404,6 +2406,8 @@ class R2_128ChannelPFB(object):
         self.fpga.write_int(name, value)
 
     def take_data(self, npack, fr, fs=2e6, twos=True):
+        if(fr == 0):
+            raise Exception("Please set the flux ramp frequnecy in the GUI")
         return take_data(self.dsp_name, npack, fr, fs=fs, twos=twos)
 
     def power_up(self, firmware):
