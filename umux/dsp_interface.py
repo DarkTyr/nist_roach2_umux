@@ -2265,10 +2265,10 @@ class R2_128ChannelPFB(object):
 
     def get_data_modes(self):
         return [
-            (0, 'Mode 0 - 32 Channel Flux Ramp Demod Output'),
-            (1, 'Mode 1 - 1-32 Channel Accumulator Output'),
+            (0, 'Mode 0 - 128 Channel Flux Ramp Demod Output'),
+            (1, 'Mode 1 - 1-128 Channel Accumulator Output'),
             (2, 'Mode 2 - 1-16 Channel after PFB'),
-            (3, 'Mode 3 - 1-32 Channel data after arctan1'),
+            (3, 'Mode 3 - 1-128 Channel data after arctan1'),
             (4, 'Mode 4 - 1 Channel after bin mix'),
             (5, 'Mode 5 - Raw co-added ADC I and Q data'),]
 
