@@ -14,9 +14,10 @@ def take_noise_data(dsp_name, npack, navg, fr, threshold = 0.1):
 
     # Figure out how many channels and data points we will have
     rd = dsp_interface.take_data(dsp_name, 1, fr, twos=False) 
-    npts,nchan = rd.data.shape
+    npts, nchan = rd.data.shape
     npts = npts * npack
-    print 'npts, nchan', npts, nchan
+    print(" npts : " + str(npts))
+    print("nchan : " + str(nchan))
 
     f = np.zeros((1+npts/2))
     psd = np.zeros((1+npts/2,nchan))
@@ -46,12 +47,12 @@ def take_noise_data(dsp_name, npack, navg, fr, threshold = 0.1):
         sys.stdout.write('\rTraces acquired %d' % (n+1))
         sys.stdout.flush()
 
-    print avgcnt
+    print(avgcnt)
     for ch in range(nchan):
         psd[:,ch] = psd[:,ch] / avgcnt[ch]
         auto[:,ch] = auto[:,ch] / avgcnt[ch]
     
-    return [f,psd,auto, phi]
+    return [f, psd, auto, phi]
 
 def plot(f, psd, auto, fnum, good):
     pl.figure(fnum)
@@ -98,12 +99,12 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     fname = '%d_%s' % (utime, args.suffix)
-    print fname
+    print(fname)
 
     if args.interactive:
         pl.ion()
 
-    [f,psd,auto, phi] = take_noise_data(args.dsp_name, args.npack, args.navg, args.fr, threshold = 0.1)
+    [f, psd, auto, phi] = take_noise_data(args.dsp_name, args.npack, args.navg, args.fr, threshold = 0.1)
 
     np.savez(fname, f=f, psd=psd,auto=auto)
     
@@ -115,7 +116,11 @@ if __name__ == '__main__':
           24, 25, 26, 27,     29, 30, 31])
     '''
 
-    good = r2.read_tune_file('experiment.cfg')['iv.good_channels']
+    try:
+        good = r2.read_tune_file('experiment.cfg')['iv.good_channels']
+    except:
+        print("experiment.cfg not found, showing all channels")
+        good = psd.shape()[1]
     #good = np.arange(0,32)
     plot(f, psd, auto, 1, good)
 
