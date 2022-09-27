@@ -1255,6 +1255,7 @@ class R2Gui(QMainWindow):
         npack = int(np.ceil(1.0 * num_samp / samp_per_packet))
         
         if self.get_fw_type() in [dsp_interface.FW_128_CHAN,
+                                  dsp_interface.FW_128_PFB,
                                   dsp_interface.FW_16_CHAN_FULL,
                                   dsp_interface.FW_32_CHAN_FULL,
                                   dsp_interface.FW_32_CHAN] and data_mode == 0:
