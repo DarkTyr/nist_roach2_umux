@@ -912,7 +912,7 @@ class R2Gui(QMainWindow):
         
         if self.get_fw_type() in [dsp_interface.FW_128_CHAN, dsp_interface.FW_128_PFB]:
             fs = 2e6
-        if self.get_fw_type() == dsp_interface.FW_32_PFB:
+        elif self.get_fw_type() == dsp_interface.FW_32_PFB:
             fs = 8e6
         elif self.get_fw_type() == dsp_interface.FW_32_CHAN:
             fs = 4e6
