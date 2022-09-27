@@ -1899,6 +1899,12 @@ class R2_32ChannelPFB(object):
 
         '''Get the Tengbe ready'''
         (dest_ip_str, dest_port, source_ip_str, source_port) = get_udp_config(self.dsp_name)
+        print("dsprc " + str(firmware))
+        print("    source_ip : " + source_ip_str)
+        print("  source_port : " + source_port)
+        print("  dest_ip_str : " + dest_ip_str)
+        print("    dest_port : " + dest_port)
+
         dest_ip = struct.unpack("!L", socket.inet_aton(dest_ip_str))[0]
         source_ip = struct.unpack("!L", socket.inet_aton(source_ip_str))[0]
         mac_base = (2 << 40) + (2 << 32)
@@ -1909,6 +1915,9 @@ class R2_32ChannelPFB(object):
         
         '''Set ADC/DAC Flip from config file'''
         (adc_flip, dac_flip) = get_fw_config(self.dsp_name)
+        print("dsprc " + str(firmware))
+        print("  dac_flip_IQ : " + str(dac_flip))
+        print("  adc_flip_IQ : " + str(adc_flip))
         self.write_int("dac_flip_IQ", dac_flip)
         self.write_int("adc_flip_IQ", adc_flip)
 
@@ -1938,7 +1947,12 @@ class R2_32ChannelPFB(object):
         self.nbins = self.fpga.read_int("firmware_fft_bins")
         self.nchan = self.fpga.read_int("firmware_num_chan")
         self.dec_factor = self.fpga.read_int("firmware_chan_dec_factor")
-
+        print("Firmware Information")
+        print("  DAC LUT Length : " + str(self.dac_lut_len) + " samples")
+        print("  Mix LUT Length : " + str(self.mix_lut_len) + " samples")
+        print("        FFT Bins : " + str(self.nbins))
+        print(" Number Channels : " + str(self.nchan))
+        print(" Channel Decimation factor from 512 MHz : " + str(self.dec_factor))
         print('Initialization Complete')
 
     # Copied from roach2_32channel module because slightly different than 32-channel case
