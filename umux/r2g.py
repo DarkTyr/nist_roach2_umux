@@ -900,7 +900,7 @@ class R2Gui(QMainWindow):
         # it is possible that the user has selected a "mode 4" channel that
         # isn't being streamed. This will lead to the program hanging. Check
         # for that condition, and alert the user.
-        if(self.get_fw_type() in [dsp_interface.FW_128_CHAN, dsp_interface.dsp_interface.FW_128_PFB, dsp_interface.FW_32_PFB])
+        if(self.get_fw_type() in [dsp_interface.FW_128_CHAN, dsp_interface.dsp_interface.FW_128_PFB, dsp_interface.FW_32_PFB]):
             if self.ui.rb_tones_dds.isChecked():
                 if self.ui.sb_streaming_channel.value() != self.ui.sb_dds_channel.value():
                     QMessageBox.warning(self, 'Bad Mode 4 Channel', 'The "Mode 4 Channel" is currently set to a different value than the DDS channel. No data will be plotted.')
@@ -995,7 +995,7 @@ class R2Gui(QMainWindow):
         if clear:
             self.ui.plot_periods.clear()
         if (data_mode == 3) or (data_mode == 4 and self.ui.rb_centering_on.isChecked()):
-            if(self.get_fw_type() in [dsp_interface.FW_128_CHAN, dsp_interface.dsp_interface.FW_128_PFB, dsp_interface.FW_32_PFB])
+            if(self.get_fw_type() in [dsp_interface.FW_128_CHAN, dsp_interface.dsp_interface.FW_128_PFB, dsp_interface.FW_32_PFB]):
                 for k in xrange(rd.n_chan):
                     if data_mode == 4:
                         ang = np.angle(r[:,k])
@@ -1026,7 +1026,7 @@ class R2Gui(QMainWindow):
     
     def set_centers(self):
         if self.dsp.read_data_mode() == 4:
-            if(self.get_fw_type() in [dsp_interface.FW_128_CHAN, dsp_interface.dsp_interface.FW_128_PFB, dsp_interface.FW_32_PFB])
+            if(self.get_fw_type() in [dsp_interface.FW_128_CHAN, dsp_interface.dsp_interface.FW_128_PFB, dsp_interface.FW_32_PFB]):
                 if self.ui.rb_tones_dds.isChecked():
                     (x0, y0, _) = self.update_plots()
                     k = self.dsp.read_data_mode_channel()
