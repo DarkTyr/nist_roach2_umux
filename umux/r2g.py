@@ -238,20 +238,18 @@ class R2Gui(QMainWindow):
                                       dsp_interface.FW_128_PFB]:
                 self.ui.sb_streaming_channel.setValue(self.dsp.read_data_mode_channel())
 
-            if self.get_fw_type() == dsp_interface.FW_128_CHAN:
+            if self.get_fw_type() in [dsp_interface.FW_128_CHAN, 
+                                      dsp_interface.FW_16_CHAN_FULL, 
+                                      dsp_interface.FW_32_CHAN_FULL, 
+                                      dsp_interface.FW_32_PFB, 
+                                      dsp_interface.FW_128_PFB]:
                 if self.dsp.read_int('dac_select_qdr_ndds') == 1:
                     self.ui.rb_tones_qdr.setChecked(True)
                 else:
                     self.ui.rb_tones_qdr.setChecked(False)
                 self.ui.cb_bin_mix.setChecked(self.dsp.read_int('bin_mix_enable'))
                 self.ui.cb_bin_fir.setChecked(self.dsp.read_int('fine_fir_enable'))
-            if self.get_fw_type() == dsp_interface.FW_32_PFB:
-                if self.dsp.read_int('dac_select_qdr_ndds') == 1:
-                    self.ui.rb_tones_qdr.setChecked(True)
-                else:
-                    self.ui.rb_tones_qdr.setChecked(False)
-                self.ui.cb_bin_mix.setChecked(self.dsp.read_int('bin_mix_enable'))
-                self.ui.cb_bin_fir.setChecked(self.dsp.read_int('fine_fir_enable'))
+
         except:
             # assume that if an exception was raised, it is because the firmware loaded
             # does not support the mode4 channel stuff (i.e., it is wrong type of firmware
@@ -270,7 +268,11 @@ class R2Gui(QMainWindow):
         self.ui.cb_channels.addItem('All')
         for k in xrange(self.num_ch):
             self.ui.cb_channels.addItem('%d' % k)
-        if self.get_fw_type() in [dsp_interface.FW_128_CHAN, dsp_interface.FW_16_CHAN_FULL, dsp_interface.FW_32_CHAN_FULL, dsp_interface.FW_32_PFB]:
+        if self.get_fw_type() in [dsp_interface.FW_128_CHAN,
+                                  dsp_interface.FW_16_CHAN_FULL,
+                                  dsp_interface.FW_32_CHAN_FULL,
+                                  dsp_interface.FW_32_PFB,
+                                  dsp_interface.FW_128_PFB]:
             try:
                 self.ui.cb_channels.setCurrentIndex(self.dsp.read_data_mode_channel()+1)
             except:
@@ -361,7 +363,11 @@ class R2Gui(QMainWindow):
 
         # streaming channel number
         def streaming_channel_changed(ch):
-            if self.get_fw_type() in [dsp_interface.FW_128_CHAN, dsp_interface.FW_16_CHAN_FULL, dsp_interface.FW_32_CHAN_FULL, dsp_interface.FW_32_PFB]:
+            if self.get_fw_type() in [dsp_interface.FW_128_CHAN,
+                                      dsp_interface.FW_16_CHAN_FULL,
+                                      dsp_interface.FW_32_CHAN_FULL, 
+                                      dsp_interface.FW_32_PFB,
+                                      dsp_interface.FW_128_PFB]:
                 self.dsp.write_data_mode_channel(ch)
                 self.ui.cb_channels.setCurrentIndex(ch+1)
         self.ui.sb_streaming_channel.valueChanged.connect(streaming_channel_changed)
@@ -369,7 +375,9 @@ class R2Gui(QMainWindow):
         def qdr_dds_changed():
             # Note that we need to appropriately update bram here too, or it will get
             # out of sync with the what the channelizer is actually doing.
-            if(self.get_fw_type() == dsp_interface.FW_128_CHAN) or (self.get_fw_type() == dsp_interface.FW_32_PFB):
+            if self.get_fw_type() in [dsp_interface.FW_128_CHAN,
+                                      dsp_interface.FW_32_PFB,
+                                      dsp_interface.FW_128_PFB]:
                 if self.ui.rb_tones_dds.isChecked():
                     self.dsp.write_int('dac_select_qdr_ndds', 0)
                     ch = self.ui.sb_dds_channel.value()
@@ -987,7 +995,8 @@ class R2Gui(QMainWindow):
                 if(self.get_fw_type() in [dsp_interface.FW_128_CHAN,
                                           dsp_interface.FW_16_CHAN_FULL,
                                           dsp_interface.FW_32_CHAN_FULL,
-                                          dsp_interface.FW_32_PFB] or
+                                          dsp_interface.FW_32_PFB,
+                                          dsp_interface.FW_128_PFB] or
                    self.ui.cb_channels.currentIndex() == 0 or
                    self.ui.cb_channels.currentIndex() == (k+1)):
                    noise_est = self.add_resonance_arc(r[:,k], x0[k], y0[k], rr[k])
@@ -1118,7 +1127,11 @@ class R2Gui(QMainWindow):
             self.ui.cb_data_mode.blockSignals(True)
             self.ui.cb_data_mode.setCurrentIndex(self.dsp.read_data_mode())
             self.ui.cb_data_mode.blockSignals(False)
-            if self.get_fw_type() in [dsp_interface.FW_128_CHAN, dsp_interface.FW_16_CHAN_FULL, dsp_interface.FW_32_CHAN_FULL, dsp_interface.FW_32_PFB, dsp_interface.FW_128_PFB]:
+            if self.get_fw_type() in [dsp_interface.FW_128_CHAN,
+                                      dsp_interface.FW_16_CHAN_FULL,
+                                      dsp_interface.FW_32_CHAN_FULL,
+                                      dsp_interface.FW_32_PFB,
+                                      dsp_interface.FW_128_PFB]:
                 self.ui.sb_streaming_channel.blockSignals(True)
                 self.ui.sb_streaming_channel.setMaximum(self.dsp.read_number_of_channels()-1)
                 self.ui.sb_streaming_channel.setValue(self.dsp.read_data_mode_channel())
