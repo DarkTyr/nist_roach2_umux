@@ -231,7 +231,11 @@ class R2Gui(QMainWindow):
         self.ui.cb_plots_bot_ch.setCurrentIndex(1)
 
         try:
-            if self.get_fw_type() in [dsp_interface.FW_128_CHAN, dsp_interface.FW_16_CHAN_FULL, dsp_interface.FW_32_CHAN_FULL, dsp_interface.FW_32_PFB ]:
+            if self.get_fw_type() in [dsp_interface.FW_128_CHAN, 
+                                      dsp_interface.FW_16_CHAN_FULL, 
+                                      dsp_interface.FW_32_CHAN_FULL, 
+                                      dsp_interface.FW_32_PFB, 
+                                      dsp_interface.FW_128_PFB]:
                 self.ui.sb_streaming_channel.setValue(self.dsp.read_data_mode_channel())
 
             if self.get_fw_type() == dsp_interface.FW_128_CHAN:
