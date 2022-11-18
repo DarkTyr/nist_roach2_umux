@@ -1271,6 +1271,7 @@ class R2Gui(QMainWindow):
         num_samp = self.ui.sb_num_samples.value()
         npack = int(np.ceil(1.0 * num_samp / samp_per_packet))
         
+        #TODO: Below seems wrong, should include FW_32_PFB
         if self.get_fw_type() in [dsp_interface.FW_128_CHAN,
                                   dsp_interface.FW_128_PFB,
                                   dsp_interface.FW_16_CHAN_FULL,

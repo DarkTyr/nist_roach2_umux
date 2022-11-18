@@ -1653,8 +1653,8 @@ class R2_32ChannelPFB(object):
             I_temp1 = struct.pack('>h', I_dac[2 * i + 1])
             Q_temp0 = struct.pack('>h', Q_dac[2 * i])
             Q_temp1 = struct.pack('>h', Q_dac[2 * i + 1])
-            lut_packed_I += I_temp0 + I_temp1
-            lut_packed_Q += Q_temp0 + Q_temp1
+            lut_packed_I += I_temp1 + I_temp0
+            lut_packed_Q += Q_temp1 + Q_temp0
 
         print('begin DAC LUT I write')
         self.write_int('dac_select_qdr_ndds', 1)  #Select the LUT as the DAC driver
@@ -2173,8 +2173,8 @@ class R2_128ChannelPFB(object):
             I_temp1 = struct.pack('>h', I_dac[2 * i + 1])
             Q_temp0 = struct.pack('>h', Q_dac[2 * i])
             Q_temp1 = struct.pack('>h', Q_dac[2 * i + 1])
-            lut_packed_I += I_temp0 + I_temp1
-            lut_packed_Q += Q_temp0 + Q_temp1
+            lut_packed_I += I_temp1 + I_temp0
+            lut_packed_Q += Q_temp1 + Q_temp0
 
         print('begin DAC LUT I write')
         self.write_int('dac_select_qdr_ndds', 1)  #Select the LUT as the DAC driver
