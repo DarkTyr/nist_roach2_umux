@@ -2445,7 +2445,6 @@ class R2_128ChannelPFB(object):
 
         '''The FFT rails when in direct loop back and a 0.25 scale for one tone.'''
         '''bits indicate which FFT butterflies get bit shifts'''
-        # TODO: Tuning parameter to tweek, needs to be tested on a testbed system
         self.write_int('pfb_fft_shift0', 0x0C)
         self.write_int('pfb_fft_shift1', 0x0C)
         
